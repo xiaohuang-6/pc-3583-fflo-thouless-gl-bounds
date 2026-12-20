@@ -1,0 +1,148 @@
+{
+  "problem": "PC-003583",
+  "problem_number": 3583,
+  "title": "Exact 3D T=0 Thouless boundary, unapproximated mean-field FF crossing, weak-coupling quartic crystallography, and Chevy polaron depolarization bounds (audited 6-shard partial result)",
+  "claim_type": "partial_result",
+  "which_open_part": "Establishes four certified analytical results plus a complete 6-shard audit (3,072 h-rows, 592,896 (h, Q) evaluations) for the 3D continuum spin-imbalanced Fermi gas at T=0: (1) complete closed-form bare Thouless functional I(h, Q), weak-coupling Fulde-Ferrell constants, exact Q=0 curvature sign-change h_curv, subcritical first-order double-well jump (h_split, Q*_split, I_split), large-Q exclusion bound, and forensic audit uncovering midpoint-quadrature errors up to 0.596064 and 234/234 spurious fully polarized Q*=1/64 optima at (K,n)=(48,4096); (2) exact scale-invariant grand-canonical mean-field phase boundary at mu>0 showing unitarity h_FF/mu < h_c/mu and locating the unapproximated single-channel crossing h_FF(eta)=h_c(eta) at eta in [-0.600817, -0.600807] (1/(kF_S a_s) in [-0.559822, -0.559812], 1/(kF_N a_s) in [-0.594086, -0.594075]), deeper on the BCS side than the small-h/mu estimate 1/(kF|a_s*|) approx 0.46 of Sheehy & Radzihovsky (2007, Sec. VIII.E); (3) exact closed-form weak-coupling 3D T=0 pairwise quartic vertex J(theta) (critical angle theta_c in [67.0683297450, 67.0683297451] deg, exact J(pi)=-1/4, exact beta_LO=(3-2*eta_*^2)/(8*(eta_*^2-1))), Mobius + Carlson R_F reductions for all four non-pairwise rhombus classes, certified bar_beta and normalized beta for 9 canonical single-shell structures matching Bowers & Rajagopal (2002, Table 1), and equal-phase optimality corollary; and (4) exact many-body variational lower bounds on the depolarization threshold h_pol^(exact) across 1/(kF a_s) in {-2, -1, -0.5, 0, +0.5, +1} via Chevy's single-polaron ansatz (unitarity h_pol^(exact) >= 1.275197 E_F). Does NOT resolve the full open interacting beyond-mean-field 3D ground-state crystalline structure, higher harmonics, or exact first-order boundaries across the (h, 1/(kF a_s)) plane.",
+  "main_results": {
+    "audit_6_shards": {
+      "total_h_rows": 3072,
+      "total_hq_points": 592896,
+      "max_abs_err_mu_ub": "1E-12",
+      "shard_max_err_q0": [
+        "[0.115943, 0.115944]",
+        "[0.074754, 0.074755]",
+        "[0.152222, 0.152223]",
+        "[0.116050, 0.116051]",
+        "[0.596063, 0.596064]",
+        "[0.152208, 0.152209]"
+      ],
+      "shard_max_err_qpos": [
+        "[0.004575, 0.004576]",
+        "[0.003099, 0.003100]",
+        "[0.026267, 0.026268]",
+        "[0.004683, 0.004684]",
+        "[0.052020, 0.052021]",
+        "[0.026281, 0.026282]"
+      ],
+      "shard_q_mismatches": [12, 9, 19, 12, 269, 19],
+      "shard4_spurious_full_pol_q015625": 234,
+      "tail_pair_rel_errs_vs_K_minus_3": [0.009664, 0.002432]
+    },
+    "theorem1_thouless": {
+      "eta_star": "[1.1996786402577338, 1.1996786402577339]",
+      "h_FF_over_Delta0": "[0.754439780769, 0.754439780770]",
+      "h_FF_over_hcc": "[1.066938969957, 1.066938969958]",
+      "b_FF_over_Delta0": "[0.905085290349, 0.905085290350]",
+      "dI_wc": "[-0.2618845972, -0.2618845971]",
+      "h_pol": "[0.793700525984, 0.793700525985]",
+      "I_pol": "[0.302207512787, 0.302207512788]",
+      "h_mu0": "[1.587401051968, 1.587401051969]",
+      "I_mu0": "[0.802090651985, 0.802090651986]",
+      "h_curv": "[0.696566118972, 0.696566118973]",
+      "I_curv": "[0.211925610137, 0.211925610138]",
+      "h_split": "[0.74840529769, 0.74840529770]",
+      "Q_split": "[0.999984624, 0.999984625]",
+      "I_split": "[0.26198836005, 0.26198836014]",
+      "kfu_minus_kfd_split": "[0.974447343, 0.974447344]",
+      "benchmarks": {
+        "-1": {
+          "h_Th": "[0.1646614, 0.1646615]",
+          "Q_Th": "[0.1968203, 0.1968204]",
+          "P_N": "[0.245864, 0.245865]",
+          "h_Th_Q0": "[0.1119908, 0.1119909]"
+        },
+        "-0.5": {
+          "h_Th": "[0.3351011, 0.3351012]",
+          "Q_Th": "[0.4002240, 0.4002241]",
+          "P_N": "[0.492815, 0.492816]",
+          "h_Th_Q0": "[0.2426191, 0.2426192]"
+        },
+        "0": {
+          "h_Th": "[0.6020411, 0.6020412]",
+          "Q_Th": "[0.7417929, 0.7417930]",
+          "P_N": "[0.838438, 0.838439]",
+          "h_Th_Q0": "[0.5131102, 0.5131103]"
+        }
+      }
+    },
+    "theorem2_mean_field": {
+      "unitarity_xi_MF": "[0.590605, 0.590606]",
+      "unitarity_Delta_over_EF": "[0.686402, 0.686403]",
+      "unitarity_hc_over_mu": "[0.807123, 0.807127]",
+      "unitarity_hc_over_Delta": "[0.694479, 0.694481]",
+      "unitarity_hFF_over_mu": "[0.66990, 0.66994]",
+      "crossing_Delta_over_mu": "[0.430551, 0.430559]",
+      "crossing_hc_over_mu": "[0.301894, 0.301899]",
+      "crossing_Q_over_sqrt_mu": "[0.356310, 0.356316]",
+      "crossing_eta": "[-0.600817, -0.600807]",
+      "crossing_inva_S": "[-0.559822, -0.559812]",
+      "crossing_inva_N": "[-0.594086, -0.594075]",
+      "crossing_nN_over_nS": "[0.836757, 0.836766]",
+      "crossing_PN": "[0.436097, 0.436107]",
+      "wc_FF_quartic_D001": "[0.500168, 0.500169]"
+    },
+    "theorem3_quartic_gl": {
+      "theta_c_deg": "[67.0683297450, 67.0683297451]",
+      "J0": "[0.569179382807, 0.569179382808]",
+      "Jpi": "-1/4",
+      "J90": "[-0.407327882791, -0.407327882790]",
+      "beta_LO": "[0.034589691403, 0.034589691404]",
+      "beta_FF_over_beta_LO": "[16.4551737732, 16.4551737733]",
+      "J_sq": "[-0.51374569, -0.51374567]",
+      "J_60": "[-0.3976291681, -0.3976291680]",
+      "J_cube_face": "[-0.91178692, -0.91178689]",
+      "J_cube_diag": "[-0.53713, -0.53710]",
+      "structures": {
+        "FF (1 wave)": {"M": 1, "bar_beta": "[0.56917, 0.56918]", "beta_norm": "[0.569179, 0.569180]"},
+        "LO stripe (2 waves)": {"M": 2, "bar_beta": "[0.13835, 0.13836]", "beta_norm": "[0.034589, 0.034590]"},
+        "2-wave 90 deg": {"M": 2, "bar_beta": "[-0.49096, -0.49095]", "beta_norm": "[-0.122739, -0.122738]"},
+        "triangle (3 waves)": {"M": 3, "bar_beta": "[-1.97578, -1.97577]", "beta_norm": "[-0.219531, -0.219530]"},
+        "tetrahedron (4 waves)": {"M": 4, "bar_beta": "[-5.72706, -5.72705]", "beta_norm": "[-0.357941, -0.357940]"},
+        "square (4 waves)": {"M": 4, "bar_beta": "[-10.35050, -10.35049]", "beta_norm": "[-0.646906, -0.646905]"},
+        "hexagon (6 waves)": {"M": 6, "bar_beta": "[23.66892, 23.66893]", "beta_norm": "[0.657470, 0.657471]"},
+        "octahedron / SC (6)": {"M": 6, "bar_beta": "[-31.46656, -31.46655]", "beta_norm": "[-0.874072, -0.874071]"},
+        "cube / FCC (8)": {"M": 8, "bar_beta": "[-110.75715, -110.75627]", "beta_norm": "[-1.730581, -1.730566]"}
+      }
+    },
+    "theorem4_chevy_polaron": {
+      "-2.0": {"Ep_over_EFup": "[-0.197743, -0.197701]", "h_pol_lb_EF": "0.950616"},
+      "-1.0": {"Ep_over_EFup": "[-0.304830, -0.304788]", "h_pol_lb_EF": "1.035611"},
+      "-0.5": {"Ep_over_EFup": "[-0.411028, -0.410986]", "h_pol_lb_EF": "1.119901"},
+      "0.0": {"Ep_over_EFup": "[-0.606649, -0.606648]", "h_pol_lb_EF": "1.275197"},
+      "+0.5": {"Ep_over_EFup": "[-1.009088, -1.009046]", "h_pol_lb_EF": "1.594581"},
+      "+1.0": {"Ep_over_EFup": "[-1.841723, -1.841681]", "h_pol_lb_EF": "2.255444"}
+    }
+  },
+  "files": [
+    "README.md",
+    "proof.md",
+    "verify.py",
+    "verify.sh",
+    "check_output.txt",
+    "log.md",
+    "candidate.json",
+    "audited_data.json.gz"
+  ],
+  "verification": {
+    "command": "sh verify.sh",
+    "expected_exit_code": 0,
+    "expected_status": "PASS",
+    "library": "python-flint 0.9.0 (arb/acb, 220-bit precision, strict analytic=True)"
+  },
+  "references": [
+    {"title": "The Physics of Pair-Density Waves: Cuprate Superconductors and Beyond", "venue": "Annu. Rev. Condens. Matter Phys. 11, 231-270 (2020)", "doi": "10.1146/annurev-conmatphys-031119-050711", "url": "https://arxiv.org/abs/1904.09687"},
+    {"title": "Strong Fulde-Ferrell Larkin-Ovchinnikov pairing fluctuations in polarized Fermi systems", "venue": "Phys. Rev. Research 3, 043068 (2021)", "doi": "10.1103/PhysRevResearch.3.043068", "url": "https://arxiv.org/abs/2105.00863"},
+    {"title": "Superconductivity in a Strong Spin-Exchange Field", "venue": "Phys. Rev. 135, A550-A563 (1964)", "doi": "10.1103/PhysRev.135.A550", "url": "https://doi.org/10.1103/PhysRev.135.A550"},
+    {"title": "Crystallography of color superconductivity", "venue": "Phys. Rev. D 66, 065002 (2002)", "doi": "10.1103/PhysRevD.66.065002", "url": "https://arxiv.org/abs/hep-ph/0204079"},
+    {"title": "BEC-BCS Crossover in Magnetized Feshbach-Resonantly Paired Superfluids", "venue": "Phys. Rev. Lett. 96, 060401 (2006)", "doi": "10.1103/PhysRevLett.96.060401", "url": "https://arxiv.org/abs/cond-mat/0508430"},
+    {"title": "BEC-BCS crossover, phase transitions and phase separation in polarized resonantly-paired superfluids", "venue": "Ann. Phys. 322, 1790-1924 (2007)", "doi": "10.1016/j.aop.2006.09.009", "url": "https://arxiv.org/abs/cond-mat/0607803"},
+    {"title": "Imbalanced Feshbach-resonant Fermi gases", "venue": "Rep. Prog. Phys. 73, 076501 (2010)", "doi": "10.1088/0034-4885/73/7/076501", "url": "https://doi.org/10.1088/0034-4885/73/7/076501"},
+    {"title": "Universal phase diagram of a strongly interacting Fermi gas with unbalanced spin populations", "venue": "Phys. Rev. A 74, 063628 (2006)", "doi": "10.1103/PhysRevA.74.063628", "url": "https://arxiv.org/abs/cond-mat/0605751"},
+    {"title": "Normal State of Highly Polarized Fermi Gases: Simple Many-Body Approaches", "venue": "Phys. Rev. Lett. 98, 180402 (2007)", "doi": "10.1103/PhysRevLett.98.180402", "url": "https://doi.org/10.1103/PhysRevLett.98.180402"},
+    {"title": "Fermi-polaron problem: Diagrammatic Monte Carlo method for divergent sign-alternating series", "venue": "Phys. Rev. B 77, 020408(R) (2008)", "doi": "10.1103/PhysRevB.77.020408", "url": "https://doi.org/10.1103/PhysRevB.77.020408"},
+    {"title": "Unitary Fermi Supersolid: The Larkin-Ovchinnikov Phase", "venue": "Phys. Rev. Lett. 101, 215301 (2008)", "doi": "10.1103/PhysRevLett.101.215301", "url": "https://arxiv.org/abs/0804.3364"},
+    {"title": "Transition to Fulde-Ferrell-Larkin-Ovchinnikov phases in three dimensions: A quasiclassical investigation at low temperature with Fourier expansion", "venue": "Phys. Rev. B 71, 214504 (2005)", "doi": "10.1103/PhysRevB.71.214504", "url": "https://doi.org/10.1103/PhysRevB.71.214504"},
+    {"title": "Upper Limit for the Critical Field in Hard Superconductors", "venue": "Phys. Rev. Lett. 9, 266-267 (1962)", "doi": "10.1103/PhysRevLett.9.266", "url": "https://doi.org/10.1103/PhysRevLett.9.266"}
+  ]
+}
