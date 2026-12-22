@@ -5,26 +5,32 @@ Verifies:
   1. Complete forensic audit of all 6 normal-phase Thouless sweeps (3,072 h rows,
      592,896 (h, Q) evaluations) stored in scrubbed audited_data.json.gz against
      the exact closed-form 3D T=0 Thouless functional in flint.arb ball arithmetic.
-  2. Theorem 1: exact closed-form I(h, Q) and exact derivatives dI/dQ, d^2I/dQ^2, dI/dh;
-     weak-coupling Fulde-Ferrell asymptotics (eta_* tanh(eta_*) = 1), exact Q=0 curvature
-     sign change h_curv, certified switch in the bare normal-state optimizing momentum
-     (h_split, Q*_split, I_split) with continuous global Q-exclusion (holomorphic Cauchy
-     bound near Q=0, smooth alpha=0 series, centered-form derivative B&B across cusps,
-     analytic Q>=3 tail), certified Thouless benchmarks at (k_F a_s)^(-1) = -1, -0.5, 0
-     across their full h brackets, and cusp h_pol = 2^(-1/3).
+  2. Theorem 1: exact closed-form I(h, Q) (extending Basu 2009 Eqs. (3.11)-(3.13) and
+     Baur 2011 Eqs. (2.32), (3.36) beyond the partially polarized regime) and exact
+     derivatives on their stated domains (dI/dQ, d^2I/dQ^2 for Q>0, alpha!=0, off cusps;
+     dI/dh|_mu for mu>h>0, Q>0, off cusps; dI/dh|_n for mu>h>0, Q=0 and Q>0, alpha!=0,
+     off cusps; (1/2)d^2I/dQ^2|_{Q=0} for 0<h<2^(-1/3)); singular (Q-Q_c)ln|Q-Q_c| check
+     at Q_c = k_Fup - k_Fdown > 0; weak-coupling Fulde-Ferrell asymptotics (eta_* tanh(eta_*) = 1),
+     exact Q=0 curvature sign change h_curv, certified switch in the bare normal-state
+     optimizing momentum (h_split, Q*_split, I_split) with continuous global Q-exclusion
+     (holomorphic Cauchy bound near Q=0, smooth alpha=0 series, centered-form derivative B&B
+     across cusps, analytic Q>=3 tail), certified Thouless benchmarks at (k_F a_s)^(-1) = -1,
+     -0.5, 0 across their full h brackets, and cusp h_pol = 2^(-1/3).
   3. Theorem 2: exact scale-invariant grand-canonical mean-field analysis at mu > 0,
      unitarity constants (xi_MF, Delta_0/E_F, h_c/mu, h_c/Delta_0, h_FF/mu < h_c/mu),
      certified crossing of the bare single-plane-wave FF instability branch with the
      uniform BCS/normal grand-potential coexistence line at common mu (global Q minimization,
-     rigorous interval propagation via envelope theorem, uniqueness inside bracket),
-     contrasted with the small-h/mu estimate -0.46, and weak-coupling FF quartic positivity.
+     rigorous interval propagation via envelope theorem, uniqueness inside bracket,
+     confirming and enclosing Baur 2011 Fig. 3.6(b)'s ~ -0.56 and contrasting with
+     Sheehy & Radzihovsky 2007's small-h/mu estimate -0.46), and weak-coupling FF quartic positivity.
   4. Theorem 3: exact closed-form weak-coupling 3D T=0 pairwise quartic vertex J(theta)
      (including critical angle theta_c = 2 arccos(1/eta_*), exact rational J(pi) = -1/4,
      exact beta_LO = (3 - 2 eta_*^2)/(8(eta_*^2 - 1))), exact Carlson R_F and Mobius
      reductions (with m < 1 and corrected Case-C azimuthal branch for 1 < tilde_lambda_-),
      certified bar_beta / beta values for 9 canonical single-shell structures, shifted-square
      counterexample (m^2 = (16 - eta_*^2)/15, J_rect > 0, pi-flip lowers quartic energy),
-     and exact SNF phase-degeneracy audit.
+     3-pair shifted-circle example (a^2+m^2=eta_*^2, a^2/(1-m^2)=7/2, 0 < J_perp < |J_oblique|/2,
+     equal phases still minimize coupled quartic phase energy), and exact SNF phase-degeneracy audit.
   5. Theorem 4: exact many-body Chevy polaron variational upper bound (using exact
      closed-form inner particle-particle bubble + certified acb.integral over q) yielding
      rigorous lower bounds on the depolarization threshold h_pol^(exact) across the crossover.
@@ -409,7 +415,8 @@ def dI_dh_mu_arb(mu: arb, h: arb, q: arb) -> arb:
 
 
 def dI_dh_fixed_n_arb(mu: arb, h: arb, q: arb) -> arb:
-    """Exact closed-form dI/dh at fixed density (mu > h > 0), for Q=0 and Q>0 away from cusps."""
+    """Exact closed-form dI/dh at fixed density (mu > h > 0), for Q=0 and Q>0 away from alpha=0 and cusps."""
+    assert mu > h > 0, f"dI_dh_fixed_n_arb requires mu > h > 0, got mu={mu}, h={h}"
     kfu, kfd = (mu + h).sqrt(), (mu - h).sqrt()
     mup = -(kfu - kfd) / (kfu + kfd)
     du = (mup + 1) / (2 * kfu)
@@ -824,6 +831,45 @@ def run_check2_thouless(summary: dict) -> arb:
         dh_fd = (I_thouless_arb(hh_t + d_step, qq_t) - I_thouless_arb(hh_t - d_step, qq_t)) / (2 * d_step)
         assert abs(dh_ex - dh_fd) < arb("1e-20")
     print("  exact derivative cross-checks (dI/dQ, d^2I/dQ^2, dI/dh) passed (< 1e-20)")
+
+    # Verify Kohn-cusp singularity at Q_c = kfu - kfd > 0, cancellation at Q_+ = kfu + kfd,
+    # explicit exclusion of alpha=0 and Q_c in dI_dq_arb, and Basu (2009) Eq. (3.11) / Baur (2011) Eq. (3.36) equivalence
+    h_k = arb("0.5")
+    mu_k = mu_ideal_arb(h_k)
+    kfu_k, kfd_k = (mu_k + h_k).sqrt(), (mu_k - h_k).sqrt()
+    Qc_k, Qp_k = kfu_k - kfd_k, kfu_k + kfd_k
+    c_pred_k = kfu_k * kfd_k / (arb.pi() * h_k)
+    eps1_k, eps2_k = arb("1e-25"), arb("1e-26")
+    d1p = (I_thouless_mu_arb(mu_k, h_k, Qc_k + eps1_k) - I_thouless_mu_arb(mu_k, h_k, Qc_k)) / eps1_k
+    d2p = (I_thouless_mu_arb(mu_k, h_k, Qc_k + eps2_k) - I_thouless_mu_arb(mu_k, h_k, Qc_k)) / eps2_k
+    d1m = (I_thouless_mu_arb(mu_k, h_k, Qc_k) - I_thouless_mu_arb(mu_k, h_k, Qc_k - eps1_k)) / eps1_k
+    d2m = (I_thouless_mu_arb(mu_k, h_k, Qc_k) - I_thouless_mu_arb(mu_k, h_k, Qc_k - eps2_k)) / eps2_k
+    c_est_p = (d2p - d1p) / (eps2_k.log() - eps1_k.log())
+    c_est_m = (d2m - d1m) / (eps2_k.log() - eps1_k.log())
+    assert abs(c_est_p - c_pred_k) < arb("1e-12") and abs(c_est_m - c_pred_k) < arb("1e-12")
+    dp1_qp = (I_thouless_mu_arb(mu_k, h_k, Qp_k + eps1_k) - I_thouless_mu_arb(mu_k, h_k, Qp_k)) / eps1_k
+    dp2_qp = (I_thouless_mu_arb(mu_k, h_k, Qp_k + eps2_k) - I_thouless_mu_arb(mu_k, h_k, Qp_k)) / eps2_k
+    assert abs((dp2_qp - dp1_qp) / (eps2_k.log() - eps1_k.log())) < arb("1e-12")
+    assert dI_dq_arb(mu_k, h_k, 2 * mu_k.sqrt()) is None
+    assert dI_dq_arb(mu_k, h_k, Qc_k) is None
+    # Verify exact real-part match with Basu (2009) Eq. (3.11) / Baur (2011) Eq. (3.36) under zeta -> sqrt(zeta) and -r -> -r^2
+    r_k = kfd_k / kfu_k
+    for qs in ["0.2", "0.9", "1.5", "2.5"]:
+        qq = arb(qs)
+        qt = qq / kfu_k
+        z2 = (1 + r_k * r_k) / 2 - qt * qt / 4
+        if z2 > 0:
+            sz = z2.sqrt()
+            def _fb(rs, s):
+                return (qt * qt / 4 + z2 - rs * rs + s * qt * sz) * abs((qt - 2 * rs + 2 * s * sz) / (qt + 2 * rs + 2 * s * sz)).log()
+            bb_re = (2 * (1 + r_k) + (_fb(1, 1) + _fb(1, -1) + _fb(r_k, 1) + _fb(r_k, -1)) / qt) / (2 * arb.pi())
+        else:
+            sz = (-z2).sqrt()
+            def _fbc(rs, s):
+                return (acb(qt * qt / 4 + z2 - rs * rs, s * qt * sz) * (acb(qt - 2 * rs, 2 * s * sz) / acb(qt + 2 * rs, 2 * s * sz)).log()).real
+            bb_re = (2 * (1 + r_k) + (_fbc(1, 1) + _fbc(1, -1) + _fbc(r_k, 1) + _fbc(r_k, -1)) / qt) / (2 * arb.pi()) + sz
+        assert abs(bb_re - I_thouless_mu_arb(mu_k, h_k, qq) / kfu_k) < arb("1e-40")
+    print(f"  Kohn cusp at h=0.5, Q_c={fmt_outward_interval(Qc_k, 6)}: (Q-Q_c)ln|Q-Q_c| coeff={fmt_outward_interval(c_pred_k, 6)} (Q_+ cancels; Basu/Baur match < 1e-40)")
 
     # Certify eta_* root of eta*tanh(eta) - 1 = 0 (strictly increasing on (0, inf))
     eta_star = certify_root_ivt(
@@ -1488,6 +1534,130 @@ def run_check4_quartic_gl(summary: dict, eta_star: arb) -> None:
     delta_flip_ss = bb_ss_flip - bb_ss_eq
     assert bb_ss_flip < bb_ss_eq and delta_flip_ss < 0 and (delta_flip_ss + 16 * J_shifted_sq).contains(0)
 
+    # 3-pair shifted-circle example (nonpositivity of every J_rect is sufficient, NOT necessary):
+    # Directions (1, 0), (3/5, 4/5), (0, 1) on circle of radius a at height m, with a^2 + m^2 = eta_*^2
+    # and a^2/(1 - m^2) = 7/2 EXACTLY => m^2 = (7 - 2*eta_*^2)/5 < 1, a^2 = 7*(eta_*^2 - 1)/5 > 0.
+    m2_sc = (7 - 2 * e2) / 5
+    m_sc = m2_sc.sqrt()
+    a2_sc = e2 - m2_sc
+    assert 0 < m_sc < 1 and a2_sc > 0
+    assert abs(a2_sc / (1 - m2_sc) - arb(7) / 2) < arb("1e-35")
+    a2_eff_sc = arb(7) / 2
+    scale_sc = 1 / (1 - m2_sc)
+
+    def _rf_case_b(sp2: arb, t, a):
+        disc = 1 - 2 * t if sp2 == 1 else (1 - 4 * t * (1 - t) * sp2).sqrt(analytic=a)
+        lp = (a2_eff_sc / 2) * (1 + disc)
+        lm = (a2_eff_sc / 2) * (1 - disc)
+        if a and not (lp.real > 1 and lm.real > 0 and (lp - lm).real > 0):
+            return acb(arb.nan(), arb.nan())
+        return acb.elliptic_rf(lp / (lp - 1), lp / (lp - lm), acb(1)) / ((lp - 1) * (lp - lm)).sqrt(analytic=a)
+
+    def _rf_case_c_perp(t, a):
+        lp, lm = a2_eff_sc * (1 - t), a2_eff_sc * t
+        if a and not (lp.real > 1 and lm.real > 1 and (lp - lm).real > 0):
+            return acb(arb.nan(), arb.nan())
+        p = acb.elliptic_rf(lp / (lp - 1), lp / (lp - lm), acb(1)) / ((lp - 1) * (lp - lm)).sqrt(analytic=a)
+        n = acb.elliptic_rf(acb(0), (lp - lm) / (lm * (lp - 1)), acb(1)) / (lm * (lp - 1)).sqrt(analytic=a)
+        return p - n
+
+    # Orthogonal rectangle (1,0) vs (0,1): Case B on [0, 2/7], Case C on [2/7, 1/2]
+    # Cross-check Case C at t = 0.35 (lp = 91/40, lm = 49/40) against direct z-integrals!
+    lp35, lm35 = a2_eff_sc * arb("0.65"), a2_eff_sc * arb("0.35")
+    zp35, zm35 = (1 - 1 / lp35).sqrt(), (1 - 1 / lm35).sqrt()
+    pos35_d = acb.integral(
+        lambda s, a: 2 * ((1 - zp35) / lp35).sqrt() * s.cos() / ((zp35 + (1 - zp35) * s.sin() ** 2 + zp35) * (lm35 * (zp35 + (1 - zp35) * s.sin() ** 2) ** 2 + 1 - lm35)).sqrt(analytic=a),
+        arb(0), arb.pi() / 2, abs_tol=1e-13, rel_tol=1e-11, eval_limit=10000,
+    ).real
+    neg35_d = acb.integral(
+        lambda s, a: 1 / (lm35 * ((lp35 - 1) - lp35 * zm35 * zm35 * s.sin() ** 2)).sqrt(analytic=a),
+        arb(0), arb.pi() / 2, abs_tol=1e-13, rel_tol=1e-11, eval_limit=10000,
+    ).real
+    assert abs(_rf_case_c_perp(acb("0.35"), False).real - (pos35_d - neg35_d)) < arb("1e-10")
+
+    ts_sc = arb(2) / 7
+    ts_sc_lo, ts_sc_hi = exact_mid(ts_sc.lower()), exact_mid(ts_sc.upper())
+    assert ts_sc_lo <= ts_sc.lower() and ts_sc_hi >= ts_sc.upper()
+    assert abs(a2_eff_sc * ts_sc - 1) < arb("1e-40")
+    i1_sc = acb.integral(lambda t, a: _rf_case_b(arb(1), t, a), arb(0), ts_sc_lo, abs_tol=1e-16, rel_tol=1e-14, eval_limit=20000).real
+    eps_sc = arb("1e-8")
+    pts_sc = [ts_sc_hi, exact_mid(arb("0.32")), exact_mid(arb("0.4"))]
+    d_sc = arb("0.05")
+    while d_sc > eps_sc:
+        pts_sc.append(exact_mid(arb("0.5") - d_sc))
+        d_sc /= 2
+    pts_sc.append(exact_mid(arb("0.5") - eps_sc))
+    pts_sc.sort(key=lambda z: float(z))
+    pts_sc_u = [pts_sc[0]]
+    for pt in pts_sc[1:]:
+        if pt > pts_sc_u[-1]:
+            pts_sc_u.append(pt)
+    i2_sc = sum(
+        acb.integral(_rf_case_c_perp, a, b, abs_tol=1e-13, rel_tol=1e-11, eval_limit=20000).real
+        for a, b in zip(pts_sc_u, pts_sc_u[1:])
+    )
+    # Rigorous Case C jump bound on [ts_sc_lo, ts_sc_hi]: verify |p|, |n| < 4 across the box via R_F monotonicity
+    ts_sc_box = ts_sc_lo.union(ts_sc_hi)
+    lp_jb, lm_jb = a2_eff_sc * (1 - ts_sc_box), a2_eff_sc * ts_sc_box
+    assert (lp_jb - 1) > 1 and lm_jb > arb("0.99") and (lp_jb - lm_jb) > 1
+    assert ((lp_jb - lm_jb) / (lm_jb * (lp_jb - 1))) > arb("0.9")
+    # p <= R_F(1,1,1) / sqrt(1*1) = 1 < 4; n <= R_F(0, 0.9, 1) / sqrt(0.99*1) < 2 < 4
+    assert acb.elliptic_rf(acb(0), acb("0.9"), acb(1)).real / arb("0.99").sqrt() < 4
+    jump_sc = (ts_sc_hi - ts_sc_lo).upper() * arb(4)
+    # Rigorous general A = a2_eff/2 > 1 tail bound on [1/2 - eps_sc, 1/2]:
+    A_sc = a2_eff_sc / 2
+    den_sc = (A_sc * (A_sc - 1) * (1 - 2 * eps_sc)).sqrt()
+    d_n_ub_sc = 4 * eps_sc / ((1 - 2 * eps_sc) * (A_sc - 1))
+    assert d_n_ub_sc <= 1
+    tail_p_sc = (eps_sc / den_sc) * (arb("0.5") * ((1 + 2 * eps_sc) / eps_sc).log() + arb("0.5"))
+    C_sc = A_sc * (1 + 2 * eps_sc) - 1
+    tail_n_sc = (eps_sc / den_sc) * (arb.pi() / (2 * arb(2).sqrt())) * (arb("0.5") * (9 * C_sc / (4 * eps_sc)).log() + arb("1.5"))
+    J_3c_perp = -arb("0.5") * scale_sc * (i1_sc + i2_sc + arb(0, jump_sc) + arb(0, max(tail_p_sc.upper(), tail_n_sc.upper())))
+
+    # Oblique rectangles: (1,0) vs (3/5,4/5) [sin^2 psi = 16/25] and (3/5,4/5) vs (0,1) [sin^2 psi = 9/25]
+    # Both stay strictly in Case B on [0, 1/2]: lm_max = 7/10, 7/20 < 1 < 14/5, 63/20 = lp_min!
+    assert (a2_eff_sc / 2) * (1 - arb(3) / 5) < 1 < (a2_eff_sc / 2) * (1 + arb(3) / 5)
+    assert (a2_eff_sc / 2) * (1 - arb(4) / 5) < 1 < (a2_eff_sc / 2) * (1 + arb(4) / 5)
+    # Cross-check J_12 Case B integrand at t = 0.25 against direct z-integral
+    sp2_12, sp2_23 = arb(16) / 25, arb(9) / 25
+    disc12 = (1 - sp2_12 * arb("0.75")).sqrt()
+    lp12, lm12 = (a2_eff_sc / 2) * (1 + disc12), (a2_eff_sc / 2) * (1 - disc12)
+    zp12 = (1 - 1 / lp12).sqrt()
+    dir12 = acb.integral(
+        lambda s, a: 2 * ((1 - zp12) / lp12).sqrt() * s.cos() / ((zp12 + (1 - zp12) * s.sin() ** 2 + zp12) * (1 - lm12 * (1 - (zp12 + (1 - zp12) * s.sin() ** 2) ** 2))).sqrt(analytic=a),
+        arb(0), arb.pi() / 2, abs_tol=1e-13, rel_tol=1e-11, eval_limit=10000,
+    ).real
+    assert abs(_rf_case_b(sp2_12, acb("0.25"), False).real - dir12) < arb("1e-10")
+
+    J_3c_12 = -arb("0.5") * scale_sc * sum(
+        acb.integral(lambda t, a: _rf_case_b(sp2_12, t, a), arb(k) / 10, arb(k + 1) / 10, abs_tol=1e-16, rel_tol=1e-14, eval_limit=20000).real
+        for k in range(5)
+    )
+    J_3c_23 = -arb("0.5") * scale_sc * sum(
+        acb.integral(lambda t, a: _rf_case_b(sp2_23, t, a), arb(k) / 10, arb(k + 1) / 10, abs_tol=1e-16, rel_tol=1e-14, eval_limit=20000).real
+        for k in range(5)
+    )
+    assert J_3c_perp > 0 and J_3c_12 < 0 and J_3c_23 < 0
+    assert J_3c_perp < (-J_3c_12) / 2 and J_3c_perp < (-J_3c_23) / 2
+    assert (-J_3c_12 - 2 * J_3c_perp) > 0 and (-J_3c_23 - 2 * J_3c_perp) > 0
+    # Verify exact non-pairwise tuple count (24 = 3 * 8) and SNF of the 3-pair shifted circle
+    sc3_vecs = [(1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.6, 0.8, 0.0), (-0.6, -0.8, 0.0), (0.0, 1.0, 0.0), (0.0, -1.0, 0.0)]
+    sc3_rows = []
+    for i in range(6):
+        for j in range(6):
+            for k in range(6):
+                for l in range(6):
+                    if sum((sc3_vecs[i][d] - sc3_vecs[j][d] + sc3_vecs[k][d] - sc3_vecs[l][d]) ** 2 for d in range(3)) < 1e-18:
+                        if (i == j and k == l) or (i == l and j == k):
+                            continue
+                        row = [0] * 6
+                        row[i] += 1; row[j] -= 1; row[k] += 1; row[l] -= 1
+                        sc3_rows.append(row)
+    assert len(sc3_rows) == 24
+    S_sc3 = fmpz_mat(sc3_rows).snf().tolist()
+    invs_sc3 = [int(abs(S_sc3[idx][idx])) for idx in range(min(len(S_sc3), 6)) if S_sc3[idx][idx] != 0]
+    assert len(invs_sc3) == 2 and invs_sc3 == [1, 1]
+
     # Also cross-check J_cube_face Mobius theorem directly against unreduced u-integral at t = 0.25!
     m_cf = eta_star / arb(3).sqrt()
     a2_cf = 2 * e2 / 3
@@ -1618,6 +1788,7 @@ def run_check4_quartic_gl(summary: dict, eta_star: arb) -> None:
     print(f"  beta_LO = {fmt_outward_interval(beta_LO, 12)}, beta_FF/beta_LO = {fmt_outward_interval(ratio_FF_LO, 10)}")
     print(f"  J_sq = {fmt_outward_interval(J_sq, 8)}, J_60 = {fmt_outward_interval(J_60, 10)}, J_cube_face = {fmt_outward_interval(J_cube_face, 8)}, J_cube_diag = {fmt_outward_interval(J_cube_diag, 5)}")
     print(f"  shifted-square counterexample: m={fmt_outward_interval(m_ss, 8)} (< 1), J_rect={fmt_outward_interval(J_shifted_sq, 6)} (> 0), bar_beta_eq={fmt_outward_interval(bb_ss_eq, 5)}, bar_beta_flip={fmt_outward_interval(bb_ss_flip, 5)}, delta={fmt_outward_interval(bb_ss_flip - bb_ss_eq, 5)}")
+    print(f"  3-pair shifted-circle (a^2/(1-m^2)=7/2): m={fmt_outward_interval(m_sc, 8)} (< 1), J_perp={fmt_outward_interval(J_3c_perp, 6)} (> 0), J_12={fmt_outward_interval(J_3c_12, 6)}, J_23={fmt_outward_interval(J_3c_23, 6)} (J_perp < |J_12|/2, |J_23|/2; SNF={invs_sc3}, rank=2, nullity=4)")
     print(f"  SNF phase audit: square/SC/cube unique mod U(1)xR^d (invs=all 1); hexagon has nullity=4>3 (1 extra continuous mode); 5 structures have 0 rectangles")
 
     summary["theorem3"] = {
@@ -1636,6 +1807,12 @@ def run_check4_quartic_gl(summary: dict, eta_star: arb) -> None:
         "shifted_sq_bar_beta_eq": fmt_outward_interval(bb_ss_eq, 5),
         "shifted_sq_bar_beta_flip": fmt_outward_interval(bb_ss_flip, 5),
         "shifted_sq_delta_flip": fmt_outward_interval(bb_ss_flip - bb_ss_eq, 5),
+        "shifted_circle_3pair_m": fmt_outward_interval(m_sc, 8),
+        "shifted_circle_3pair_J_perp": fmt_outward_interval(J_3c_perp, 6),
+        "shifted_circle_3pair_J_12": fmt_outward_interval(J_3c_12, 6),
+        "shifted_circle_3pair_J_23": fmt_outward_interval(J_3c_23, 6),
+        "shifted_circle_3pair_margin_12_lb": fmt_floor_lb(-J_3c_12 - 2 * J_3c_perp, 6),
+        "shifted_circle_3pair_margin_23_lb": fmt_floor_lb(-J_3c_23 - 2 * J_3c_perp, 6),
         "structures": table_out,
     }
 
