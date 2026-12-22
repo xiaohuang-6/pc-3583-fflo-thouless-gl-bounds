@@ -3,7 +3,7 @@
   "problem_number": 3583,
   "title": "Exact 3D T=0 Thouless boundary, unapproximated mean-field FF crossing, weak-coupling quartic crystallography, and Chevy polaron depolarization bounds (audited 6-shard partial result)",
   "claim_type": "partial_result",
-  "which_open_part": "Establishes four certified analytical results plus a complete 6-shard audit (3,072 h-rows, 592,896 (h, Q) evaluations) for the 3D continuum spin-imbalanced Fermi gas at T=0: (1) complete closed-form bare Thouless functional I(h, Q), weak-coupling Fulde-Ferrell constants, exact Q=0 curvature sign-change h_curv, subcritical first-order double-well jump (h_split, Q*_split, I_split), large-Q exclusion bound, and forensic audit uncovering midpoint-quadrature errors up to 0.596064 and 234/234 spurious fully polarized Q*=1/64 optima at (K,n)=(48,4096); (2) exact scale-invariant grand-canonical mean-field phase boundary at mu>0 showing unitarity h_FF/mu < h_c/mu and locating the unapproximated single-channel crossing h_FF(eta)=h_c(eta) at eta in [-0.600817, -0.600807] (1/(kF_S a_s) in [-0.559822, -0.559812], 1/(kF_N a_s) in [-0.594086, -0.594075]), deeper on the BCS side than the small-h/mu estimate 1/(kF|a_s*|) approx 0.46 of Sheehy & Radzihovsky (2007, Sec. VIII.E); (3) exact closed-form weak-coupling 3D T=0 pairwise quartic vertex J(theta) (critical angle theta_c in [67.0683297450, 67.0683297451] deg, exact J(pi)=-1/4, exact beta_LO=(3-2*eta_*^2)/(8*(eta_*^2-1))), Mobius + Carlson R_F reductions for all four non-pairwise rhombus classes, certified bar_beta and normalized beta for 9 canonical single-shell structures matching Bowers & Rajagopal (2002, Table 1), and equal-phase optimality corollary; and (4) exact many-body variational lower bounds on the depolarization threshold h_pol^(exact) across 1/(kF a_s) in {-2, -1, -0.5, 0, +0.5, +1} via Chevy's single-polaron ansatz (unitarity h_pol^(exact) >= 1.275197 E_F). Does NOT resolve the full open interacting beyond-mean-field 3D ground-state crystalline structure, higher harmonics, or exact first-order boundaries across the (h, 1/(kF a_s)) plane.",
+  "which_open_part": "Establishes four certified analytical results plus a complete 6-shard audit (3,072 h-rows, 592,896 (h, Q) evaluations) for the 3D continuum spin-imbalanced Fermi gas at T=0: (1) complete closed-form bare Thouless functional I(h, Q) with exact derivatives (dI/dQ, d^2I/dQ^2, dI/dh), weak-coupling Fulde-Ferrell constants, exact Q=0 curvature sign-change h_curv, certified switch in the bare normal-state optimizing momentum (h_split, Q*_split, I_split, P_N) with continuous global Q-exclusion on (0, inf) (refining the bare coordinate (0.26, 0.98) quoted in Pini et al., PRB 107, 054505 (2023), arXiv:2211.15529 Sec. IV), certified benchmarks across full h brackets, large-Q exclusion bound, and forensic audit uncovering midpoint-quadrature errors up to 0.596064 and 234/234 spurious fully polarized Q*=1/64 optima at (K,n)=(48,4096); (2) exact scale-invariant grand-canonical mean-field analysis at mu>0 showing unitarity h_FF/mu < h_c/mu and certifying the unique local crossing inside Delta_0/mu in [0.430552, 0.430558] between the bare single-plane-wave FF instability branch and uniform BCS/normal grand-potential coexistence at common mu (global Q-minimization, sub-interval propagation, envelope-theorem uniqueness mono_fac >= 0.1098 > 0; uniform-state densities 1/(kF_S a_s) in [-0.559822, -0.559812] and 1/(kF_N a_s) in [-0.594086, -0.594075]; equilibrium FF boundaries and phase-separation edges require finite-amplitude competing states and fixed-density coexistence conditions); (3) exact closed-form weak-coupling 3D T=0 pairwise quartic vertex J(theta) (critical angle theta_c in [67.0683297450, 67.0683297451] deg, exact J(pi)=-1/4, exact beta_LO=(3-2*eta_*^2)/(8*(eta_*^2-1))), corrected azimuthal branch (Cases A/B/C) and Mobius (m<1) + Carlson R_F reductions for non-pairwise rhombus classes, certified bar_beta and normalized beta for 9 canonical single-shell structures matching Bowers & Rajagopal (2002, Table 1), shifted-square counterexample (m^2=(16-eta_*^2)/15, J_rect in [1.836764, 1.836766] > 0, pi-flip lowers bar_beta by -29.38825..-29.38823), and equal-phase optimality corollary restricted to nonpositive rectangle coefficients with SNF phase-degeneracy audit; and (4) exact many-body variational lower bounds on the depolarization threshold h_pol^(exact) across 1/(kF a_s) in {-2, -1, -0.5, 0, +0.5, +1} via Chevy's single-polaron ansatz (unitarity h_pol^(exact) >= 1.275197 E_F). Does NOT resolve the full open interacting beyond-mean-field 3D ground-state crystalline structure, higher harmonics, or exact first-order boundaries across the (h, 1/(kF a_s)) plane.",
   "main_results": {
     "audit_6_shards": {
       "total_h_rows": 3072,
@@ -42,25 +42,26 @@
       "h_curv": "[0.696566118972, 0.696566118973]",
       "I_curv": "[0.211925610137, 0.211925610138]",
       "h_split": "[0.74840529769, 0.74840529770]",
-      "Q_split": "[0.999984624, 0.999984625]",
-      "I_split": "[0.26198836005, 0.26198836014]",
+      "Q_split": "[0.999984623, 0.999984625]",
+      "I_split": "[0.26198836009, 0.26198836010]",
+      "P_split": "[0.97785768, 0.97785769]",
       "kfu_minus_kfd_split": "[0.974447343, 0.974447344]",
       "benchmarks": {
         "-1": {
           "h_Th": "[0.1646614, 0.1646615]",
-          "Q_Th": "[0.1968203, 0.1968204]",
+          "Q_Th": "[0.1968201, 0.1968205]",
           "P_N": "[0.245864, 0.245865]",
           "h_Th_Q0": "[0.1119908, 0.1119909]"
         },
         "-0.5": {
           "h_Th": "[0.3351011, 0.3351012]",
-          "Q_Th": "[0.4002240, 0.4002241]",
+          "Q_Th": "[0.4002239, 0.4002243]",
           "P_N": "[0.492815, 0.492816]",
           "h_Th_Q0": "[0.2426191, 0.2426192]"
         },
         "0": {
-          "h_Th": "[0.6020411, 0.6020412]",
-          "Q_Th": "[0.7417929, 0.7417930]",
+          "h_Th": "[0.6020411, 0.6020413]",
+          "Q_Th": "[0.7417928, 0.7417932]",
           "P_N": "[0.838438, 0.838439]",
           "h_Th_Q0": "[0.5131102, 0.5131103]"
         }
@@ -74,12 +75,13 @@
       "unitarity_hFF_over_mu": "[0.66990, 0.66994]",
       "crossing_Delta_over_mu": "[0.430551, 0.430559]",
       "crossing_hc_over_mu": "[0.301894, 0.301899]",
-      "crossing_Q_over_sqrt_mu": "[0.356310, 0.356316]",
+      "crossing_Q_over_sqrt_mu": "[0.356309, 0.356317]",
       "crossing_eta": "[-0.600817, -0.600807]",
       "crossing_inva_S": "[-0.559822, -0.559812]",
       "crossing_inva_N": "[-0.594086, -0.594075]",
       "crossing_nN_over_nS": "[0.836757, 0.836766]",
       "crossing_PN": "[0.436097, 0.436107]",
+      "crossing_mono_fac_lb": "0.1098",
       "wc_FF_quartic_D001": "[0.500168, 0.500169]"
     },
     "theorem3_quartic_gl": {
@@ -93,6 +95,11 @@
       "J_60": "[-0.3976291681, -0.3976291680]",
       "J_cube_face": "[-0.91178692, -0.91178689]",
       "J_cube_diag": "[-0.53713, -0.53710]",
+      "shifted_sq_m": "[0.98525026, 0.98525027]",
+      "shifted_sq_J_rect": "[1.836764, 1.836766]",
+      "shifted_sq_bar_beta_eq": "[27.55542, 27.55544]",
+      "shifted_sq_bar_beta_flip": "[-1.83282, -1.83280]",
+      "shifted_sq_delta_flip": "[-29.38825, -29.38823]",
       "structures": {
         "FF (1 wave)": {"M": 1, "bar_beta": "[0.56917, 0.56918]", "beta_norm": "[0.569179, 0.569180]"},
         "LO stripe (2 waves)": {"M": 2, "bar_beta": "[0.13835, 0.13836]", "beta_norm": "[0.034589, 0.034590]"},
@@ -143,6 +150,8 @@
     {"title": "Fermi-polaron problem: Diagrammatic Monte Carlo method for divergent sign-alternating series", "venue": "Phys. Rev. B 77, 020408(R) (2008)", "doi": "10.1103/PhysRevB.77.020408", "url": "https://doi.org/10.1103/PhysRevB.77.020408"},
     {"title": "Unitary Fermi Supersolid: The Larkin-Ovchinnikov Phase", "venue": "Phys. Rev. Lett. 101, 215301 (2008)", "doi": "10.1103/PhysRevLett.101.215301", "url": "https://arxiv.org/abs/0804.3364"},
     {"title": "Transition to Fulde-Ferrell-Larkin-Ovchinnikov phases in three dimensions: A quasiclassical investigation at low temperature with Fourier expansion", "venue": "Phys. Rev. B 71, 214504 (2005)", "doi": "10.1103/PhysRevB.71.214504", "url": "https://doi.org/10.1103/PhysRevB.71.214504"},
-    {"title": "Upper Limit for the Critical Field in Hard Superconductors", "venue": "Phys. Rev. Lett. 9, 266-267 (1962)", "doi": "10.1103/PhysRevLett.9.266", "url": "https://doi.org/10.1103/PhysRevLett.9.266"}
+    {"title": "Upper Limit for the Critical Field in Hard Superconductors", "venue": "Phys. Rev. Lett. 9, 266-267 (1962)", "doi": "10.1103/PhysRevLett.9.266", "url": "https://doi.org/10.1103/PhysRevLett.9.266"},
+    {"title": "Evolution of an attractive polarized Fermi gas: From a Fermi liquid of polarons to a non-Fermi liquid at the Fulde-Ferrell-Larkin-Ovchinnikov quantum critical point", "venue": "Phys. Rev. B 107, 054505 (2023)", "doi": "10.1103/PhysRevB.107.054505", "url": "https://arxiv.org/abs/2211.15529"},
+    {"title": "The BCS-BEC crossover: From ultra-cold Fermi gases to nuclear systems", "venue": "Phys. Rep. 738, 1-76 (2018)", "doi": "10.1016/j.physrep.2018.02.004", "url": "https://arxiv.org/abs/1802.05997"}
   ]
 }

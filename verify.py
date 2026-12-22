@@ -5,21 +5,26 @@ Verifies:
   1. Complete forensic audit of all 6 normal-phase Thouless sweeps (3,072 h rows,
      592,896 (h, Q) evaluations) stored in scrubbed audited_data.json.gz against
      the exact closed-form 3D T=0 Thouless functional in flint.arb ball arithmetic.
-  2. Theorem 1: exact closed-form I(h, Q), weak-coupling Fulde-Ferrell asymptotics
-     (eta_* tanh(eta_*) = 1), exact Q=0 curvature sign change h_curv, exact first-order
-     double-well termination (h_split, Q*_split, I_split), Thouless benchmarks at
-     (k_F a_s)^(-1) = -1, -0.5, 0, cusp h_pol = 2^(-1/3), and global Q > 3 lower bound
-     plus certified grid exclusion of Q > 0 for h > h_split.
-  3. Theorem 2: exact scale-invariant grand-canonical mean-field phase boundary at mu > 0,
+  2. Theorem 1: exact closed-form I(h, Q) and exact derivatives dI/dQ, d^2I/dQ^2, dI/dh;
+     weak-coupling Fulde-Ferrell asymptotics (eta_* tanh(eta_*) = 1), exact Q=0 curvature
+     sign change h_curv, certified switch in the bare normal-state optimizing momentum
+     (h_split, Q*_split, I_split) with continuous global Q-exclusion (holomorphic Cauchy
+     bound near Q=0, smooth alpha=0 series, centered-form derivative B&B across cusps,
+     analytic Q>=3 tail), certified Thouless benchmarks at (k_F a_s)^(-1) = -1, -0.5, 0
+     across their full h brackets, and cusp h_pol = 2^(-1/3).
+  3. Theorem 2: exact scale-invariant grand-canonical mean-field analysis at mu > 0,
      unitarity constants (xi_MF, Delta_0/E_F, h_c/mu, h_c/Delta_0, h_FF/mu < h_c/mu),
-     exact Sheehy-Radzihovsky crossing h_FF(eta) = h_c(eta) (contrasted against the
-     small-h/mu estimate -0.46), and weak-coupling FF quartic positivity.
+     certified crossing of the bare single-plane-wave FF instability branch with the
+     uniform BCS/normal grand-potential coexistence line at common mu (global Q minimization,
+     rigorous interval propagation via envelope theorem, uniqueness inside bracket),
+     contrasted with the small-h/mu estimate -0.46, and weak-coupling FF quartic positivity.
   4. Theorem 3: exact closed-form weak-coupling 3D T=0 pairwise quartic vertex J(theta)
      (including critical angle theta_c = 2 arccos(1/eta_*), exact rational J(pi) = -1/4,
      exact beta_LO = (3 - 2 eta_*^2)/(8(eta_*^2 - 1))), exact Carlson R_F and Mobius
-     reductions for non-pairwise rhombus vertices J_sq, J_60, J_cube_diag, and J_cube_face,
-     and certified bar_beta / beta values for 9 canonical single-shell structures
-     plus phase-selection check (real equal-phase states beat complex phases at quartic order).
+     reductions (with m < 1 and corrected Case-C azimuthal branch for 1 < tilde_lambda_-),
+     certified bar_beta / beta values for 9 canonical single-shell structures, shifted-square
+     counterexample (m^2 = (16 - eta_*^2)/15, J_rect > 0, pi-flip lowers quartic energy),
+     and exact SNF phase-degeneracy audit.
   5. Theorem 4: exact many-body Chevy polaron variational upper bound (using exact
      closed-form inner particle-particle bubble + certified acb.integral over q) yielding
      rigorous lower bounds on the depolarization threshold h_pol^(exact) across the crossover.
@@ -38,7 +43,7 @@ import re
 import sys
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 
-from flint import acb, arb, ctx
+from flint import acb, arb, ctx, fmpz_mat
 
 ctx.prec = 220
 
@@ -125,7 +130,7 @@ def exact_mid(x: arb) -> arb:
 
 def certify_root_ivt(func, guess_str: str, step_str: str = "1e-2", rad_str: str = "1e-30",
                      fd_step_str: str = "1e-10", iters: int = 12,
-                     increasing: bool | None = None) -> arb:
+                     increasing: bool | None = None, deriv=None) -> arb:
     """Polish a scalar root by Newton and certify an exact IVT bracket in arb."""
     x = arb(guess_str)
     h_fd = arb(fd_step_str)
@@ -134,12 +139,11 @@ def certify_root_ivt(func, guess_str: str, step_str: str = "1e-2", rad_str: str 
         f = func(m)
         if f.contains(0):
             break
-        fp = (func(m + h_fd) - func(m - h_fd)) / (2 * h_fd)
+        fp = deriv(m) if deriv is not None else (func(m + h_fd) - func(m - h_fd)) / (2 * h_fd)
         x = m - f / fp
     m = exact_mid(x)
     rad = arb(rad_str)
     if increasing is None:
-        # Infer sign from wider bracket step
         st = arb(step_str)
         increasing = bool(func(m + st) > func(m - st))
     lo, hi = m - rad, m + rad
@@ -207,6 +211,12 @@ def mu_ideal_arb(h: arb) -> arb:
     return lo.union(hi)
 
 
+def mu_box_arb(ha: arb, hb: arb) -> arb:
+    """Sound enclosure of mu(h) for all h in [ha, hb] using strict decrease of mu(h)."""
+    assert ha <= hb
+    return mu_ideal_arb(hb).union(mu_ideal_arb(ha))
+
+
 def J_bubble_arb(kf: arb, q: arb, mu: arb) -> arb:
     """Exact elementary integral J(kf, q, mu) = (1/(2pi^2)) PV int_{p<kf} d^3p/(p^2-pqx+q^2/2-mu)."""
     if kf == 0:
@@ -217,9 +227,11 @@ def J_bubble_arb(kf: arb, q: arb, mu: arb) -> arb:
             return 2 * kf / arb.pi() - (c / arb.pi()) * abs((kf + c) / (kf - c)).log()
         if mu == 0:
             return 2 * kf / arb.pi()
+        assert mu < 0, f"mu straddles 0 at q=0: {mu}"
         d = (-mu).sqrt()
         return 2 * kf / arb.pi() - (2 * d / arb.pi()) * (kf / d).atan()
     alpha = q * q / 4 - mu
+    assert alpha > 0 or alpha < 0 or alpha == 0, f"alpha straddles 0 in J_bubble_arb: {alpha}"
 
     def F(u: arb) -> arb:
         u2a = u * u + alpha
@@ -237,13 +249,343 @@ def J_bubble_arb(kf: arb, q: arb, mu: arb) -> arb:
     return (F(q / 2 + kf) - F(q / 2 - kf)) / (arb.pi() * q)
 
 
-def I_thouless_mu_arb(mu: arb, h: arb, q: arb) -> arb:
+def I_thouless_mu_arb(mu: arb, h: arb, q: arb, kfd_zero: bool = False) -> arb:
     """Exact closed-form Thouless functional 1/(a_s) at fixed (mu, h, q) with hbar=2m=1."""
+    up = mu + h
+    assert up > 0 or up <= 0, f"mu+h straddles 0: {up}"
+    kfu = up.sqrt() if up > 0 else arb(0)
+    if kfd_zero:
+        kfd = arb(0)
+    else:
+        dn = mu - h
+        assert dn > 0 or dn <= 0, f"mu-h straddles 0: {dn}"
+        kfd = dn.sqrt() if dn > 0 else arb(0)
+    alpha = q * q / 4 - mu
+    assert alpha > 0 or alpha <= 0, f"alpha straddles 0: {alpha}"
+    I0 = alpha.sqrt() if alpha > 0 else arb(0)
+    return I0 + J_bubble_arb(kfu, q, mu) + J_bubble_arb(kfd, q, mu)
+
+
+def I_thouless_mu_safe_arb(mu: arb, h: arb, q: arb) -> arb | None:
+    """Sound interval enclosure of I(mu, h, q) for q > 0 across alpha=0 and cusps.
+
+    Returns None only if a box straddles alpha=0 too widely (caller should bisect).
+    """
+    up, dn = mu + h, mu - h
+    kfu = up.sqrt() if up > 0 else (arb(0) if up < 0 else arb(0).union(max(arb(0), up.upper()).sqrt()))
+    kfd = dn.sqrt() if dn > 0 else (arb(0) if dn < 0 else arb(0).union(max(arb(0), dn.upper()).sqrt()))
+    alpha = q * q / 4 - mu
+    if alpha > 0:
+        return alpha.sqrt() + J_bubble_arb(kfu, q, mu) + J_bubble_arb(kfd, q, mu)
+    if alpha < 0:
+        return J_bubble_arb(kfu, q, mu) + J_bubble_arb(kfd, q, mu)
+    if not (mu > 0):
+        return None
+    # Smooth cancellation of I0 = sqrt(max(0, alpha)) with the pi/2 jump in T2(u; alpha) across alpha=0.
+    tot = arb(0)
+    for kf, is_up in ((kfu, True), (kfd, False)):
+        if kf == 0:
+            continue
+        up_u, um_u = q / 2 + kf, q / 2 - kf
+        if up_u > 0 and um_u < 0:
+            s_um = -1
+        elif up_u > 0 and um_u > 0:
+            s_um = +1
+        else:
+            return None
+        if not is_up and s_um != +1:
+            return None
+        au, am = up_u, abs(um_u)
+        m_min = min(au.lower(), am.lower())
+        abs_a = abs(alpha).upper()
+        if not (abs_a < m_min * m_min * arb("0.5")):
+            return None
+        t1p = arb("0.5") * xlogx_arb(up_u * up_u + alpha) - arb("0.5") * up_u * up_u
+        t1m = arb("0.5") * xlogx_arb(um_u * um_u + alpha) - arb("0.5") * um_u * um_u
+        t2p_lin = up_u * (up_u * up_u + alpha).log() - 2 * up_u
+        t2m_lin = um_u * (um_u * um_u + alpha).log() - 2 * um_u
+        ratio_a = abs_a / (m_min * m_min)
+        M = 8
+        ser = sum(
+            ((-1) ** m) * (alpha ** m) / (2 * m + 1) * (au ** (-(2 * m + 1)) - s_um * (am ** (-(2 * m + 1))))
+            for m in range(M + 1)
+        )
+        tail_b = 2 * (abs_a ** (M + 2)) / (arb.pi() * (2 * M + 3) * (m_min ** (2 * M + 3)) * (1 - ratio_a))
+        tot += ((t1p - t1m) - (q / 2) * (t2p_lin - t2m_lin)) / (arb.pi() * q) + (alpha / arb.pi()) * ser + arb(0, tail_b.upper())
+    return tot
+
+
+def dI_dq_arb(mu: arb, h: arb, q: arb) -> arb | None:
+    """Exact closed-form dI/dQ at fixed (mu, h) for Q > 0 away from alpha=0 and Kohn cusps."""
+    up, dn = mu + h, mu - h
+    assert up > 0 or up <= 0
+    assert dn > 0 or dn <= 0
+    kfu = up.sqrt() if up > 0 else arb(0)
+    kfd = dn.sqrt() if dn > 0 else arb(0)
+    alpha = q * q / 4 - mu
+    if alpha.contains(0):
+        return None
+    dI0 = q / (4 * alpha.sqrt()) if alpha > 0 else arb(0)
+
+    def j_d1(kf: arb) -> arb | None:
+        if kf == 0:
+            return arb(0)
+
+        def eval_u(u: arb):
+            u2a = u * u + alpha
+            if alpha < 0:
+                rt = (-alpha).sqrt()
+                if (u - rt).contains(0) or (u + rt).contains(0):
+                    return None
+                t2 = xlogx_arb(u + rt) + xlogx_arb(u - rt) - 2 * u
+                dt2 = abs((u - rt) / (u + rt)).log() / (2 * rt)
+            else:
+                rt = alpha.sqrt()
+                t2 = u * u2a.log() - 2 * u + 2 * rt * (u / rt).atan()
+                dt2 = (u / rt).atan() / rt
+            t1 = arb("0.5") * xlogx_arb(u2a) - arb("0.5") * u * u
+            F = t1 - (q / 2) * t2
+            dF = (u / 2) * abs(u2a).log() + q / 4 - arb("0.5") * t2 - (q * q / 4) * dt2
+            return F, dF
+
+        rp = eval_u(q / 2 + kf)
+        rm_ = eval_u(q / 2 - kf)
+        if rp is None or rm_ is None:
+            return None
+        return ((rp[1] - rm_[1]) * q - (rp[0] - rm_[0])) / (arb.pi() * q * q)
+
+    ju = j_d1(kfu)
+    jd = j_d1(kfd)
+    if ju is None or jd is None:
+        return None
+    return dI0 + ju + jd
+
+
+def d2I_dq2_arb(mu: arb, h: arb, q: arb) -> arb:
+    """Exact closed-form d^2 I / dQ^2 at fixed (mu, h) for Q > 0 away from alpha=0 and cusps."""
     kfu = (mu + h).sqrt() if mu + h > 0 else arb(0)
     kfd = (mu - h).sqrt() if mu - h > 0 else arb(0)
     alpha = q * q / 4 - mu
-    I0 = alpha.sqrt() if alpha > 0 else arb(0)
-    return I0 + J_bubble_arb(kfu, q, mu) + J_bubble_arb(kfd, q, mu)
+    assert not alpha.contains(0)
+    d2I0 = (1 / (4 * alpha.sqrt())) - (q * q / (16 * alpha * alpha.sqrt())) if alpha > 0 else arb(0)
+
+    def j_d2(kf: arb) -> arb:
+        if kf == 0:
+            return arb(0)
+
+        def eval_u(u: arb):
+            u2a = u * u + alpha
+            assert not u2a.contains(0)
+            t1 = arb("0.5") * xlogx_arb(u2a) - arb("0.5") * u * u
+            if alpha > 0:
+                rt = alpha.sqrt()
+                t2 = u * u2a.log() - 2 * u + 2 * rt * (u / rt).atan()
+                dt2 = (u / rt).atan() / rt
+            else:
+                rt = (-alpha).sqrt()
+                t2 = xlogx_arb(u + rt) + xlogx_arb(u - rt) - 2 * u
+                dt2 = abs((u - rt) / (u + rt)).log() / (2 * rt)
+            d2t2 = -(u / u2a + dt2) / (2 * alpha)
+            F = t1 - (q / 2) * t2
+            dF = (u / 2) * abs(u2a).log() + q / 4 - arb("0.5") * t2 - (q * q / 4) * dt2
+            d2F = arb("0.25") + (u * (u + q / 2) - q * q / 4) / (2 * u2a) - (3 * q / 4) * dt2 - (q ** 3 / 8) * d2t2
+            return F, dF, d2F
+
+        Fp, dFp, d2Fp = eval_u(q / 2 + kf)
+        Fm, dFm, d2Fm = eval_u(q / 2 - kf)
+        return ((d2Fp - d2Fm) * q * q - 2 * (dFp - dFm) * q + 2 * (Fp - Fm)) / (arb.pi() * q ** 3)
+
+    return d2I0 + j_d2(kfu) + j_d2(kfd)
+
+
+def dI_dh_mu_arb(mu: arb, h: arb, q: arb) -> arb:
+    """Exact closed-form dI/dh at fixed mu > h > 0, Q > 0 away from cusps."""
+    assert mu > h > 0 and q > 0
+    kfu, kfd = (mu + h).sqrt(), (mu - h).sqrt()
+    num = (q * q / 2 + h + kfu * q) * (q * q / 2 - h - kfd * q)
+    den = (q * q / 2 + h - kfu * q) * (q * q / 2 - h + kfd * q)
+    assert not num.contains(0) and not den.contains(0)
+    return abs(num / den).log() / (2 * arb.pi() * q)
+
+
+def dI_dh_fixed_n_arb(mu: arb, h: arb, q: arb) -> arb:
+    """Exact closed-form dI/dh at fixed density (mu > h > 0), for Q=0 and Q>0 away from cusps."""
+    kfu, kfd = (mu + h).sqrt(), (mu - h).sqrt()
+    mup = -(kfu - kfd) / (kfu + kfd)
+    du = (mup + 1) / (2 * kfu)
+    dd = (mup - 1) / (2 * kfd)
+    if q == 0:
+        rm = mu.sqrt()
+        term_kf = (2 / arb.pi()) * (du * kfu * kfu / h - dd * kfd * kfd / h)
+        term_mu = (mup / arb.pi()) * (
+            -kfu / h + kfd / h - (abs((kfu + rm) / (kfu - rm)).log() + abs((kfd + rm) / (kfd - rm)).log()) / (2 * rm)
+        )
+        return term_kf + term_mu
+    alpha = q * q / 4 - mu
+    assert not alpha.contains(0)
+
+    def dJ_dmu(kf: arb) -> arb:
+        def f(u: arb) -> arb:
+            u2a = u * u + alpha
+            assert not u2a.contains(0)
+            if alpha > 0:
+                rt = alpha.sqrt()
+                dt2 = (u / rt).atan() / rt
+            else:
+                rt = (-alpha).sqrt()
+                dt2 = abs((u - rt) / (u + rt)).log() / (2 * rt)
+            return arb("0.5") * abs(u2a).log() - (q / 2) * dt2
+
+        return -(f(q / 2 + kf) - f(q / 2 - kf)) / (arb.pi() * q)
+
+    def dJ_dkf(kf: arb) -> arb:
+        num = (kf + q / 2) ** 2 + alpha
+        den = (kf - q / 2) ** 2 + alpha
+        assert not num.contains(0) and not den.contains(0)
+        return (kf / (arb.pi() * q)) * abs(num / den).log()
+
+    dI0_dmu = -1 / (2 * alpha.sqrt()) if alpha > 0 else arb(0)
+    return mup * (dI0_dmu + dJ_dmu(kfu) + dJ_dmu(kfd)) + du * dJ_dkf(kfu) + dd * dJ_dkf(kfd)
+
+
+def certify_q0_window(mu: arb, h: arb, I_ref: arb, mode: str) -> arb:
+    """Certify exclusion on Q in (0, q0] via holomorphic Cauchy bound on |z|=R.
+
+    mode='local_min': proves I(mu, h, Q) > I(mu, h, 0) for all Q in (0, q0] using
+        c2 - (M_R / R^2) * (q0/R)^2 / (1 - (q0/R)^2) > 0.
+    mode='below_ref': proves I(mu, h, Q) > I_ref for all Q in [0, q0] using
+        I(0) - M_R * (q0/R)^2 / (1 - (q0/R)^2) > I_ref.
+    """
+    assert mu > h > 0
+    kfu, kfd, rm = (mu + h).sqrt(), (mu - h).sqrt(), mu.sqrt()
+    R = arb("0.85") * min(kfu.lower() - rm.upper(), rm.lower() - kfd.upper())
+    assert R > 0
+
+    def g_hol(kf: arb, z: acb) -> acb:
+        a = z * z / 4 - mu
+        r = (-a).sqrt()
+        assert r.real > 0
+
+        def F_h(u: acb, s_sign: int) -> acb:
+            u0 = s_sign * kf
+            sp = 1 if (u0 + rm) > 0 else -1
+            sm = 1 if (u0 - rm) > 0 else -1
+            xp, xm = sp * (u + r), sm * (u - r)
+            assert xp.real > 0 and xm.real > 0
+            lp, lm = xp.log(), xm.log()
+            return acb("0.5") * (u * u + a) * (lp + lm) - acb("0.5") * u * u - (z / 2) * ((u + r) * lp + (u - r) * lm - 2 * u)
+
+        return F_h(z / 2 + kf, +1) - F_h(z / 2 - kf, -1)
+
+    I0 = I_thouless_mu_arb(mu, h, arb(0))
+    # Sanity check: real agreement with I_thouless_mu_arb at small real Q = R/10
+    z_chk = exact_mid(R / 10)
+    r_hol = ((g_hol(kfu, acb(z_chk)) + g_hol(kfd, acb(z_chk))) / (arb.pi() * z_chk)).real
+    r_ex = I_thouless_mu_arb(mu, h, z_chk)
+    assert r_hol.overlaps(r_ex), f"Holomorphic continuation mismatch: {r_hol} vs {r_ex}"
+
+    # By evenness I(-z)=I(z) and conjugate symmetry I(conj(z))=conj(I(z)), Q1 covers |z|=R.
+    M_R = arb(0)
+    for k in range(32):
+        th = (arb(k).union(arb(k + 1))) * (arb.pi() / 64)
+        z = R * (th.cos() + acb(0, 1) * th.sin())
+        val = abs((g_hol(kfu, z) + g_hol(kfd, z)) / (arb.pi() * z) - I0).upper()
+        assert val.is_finite()
+        if val > M_R:
+            M_R = val
+
+    if mode == "local_min":
+        def G(kf: arb) -> arb:
+            return kf * (kf * kf - 3 * mu) / (12 * (kf * kf - mu) ** 2) + abs((kf + rm) / (kf - rm)).log() / (8 * rm)
+
+        c2 = (G(kfu) + G(kfd)) / arb.pi()
+        assert c2 > 0
+        q0_est = R * (c2.lower() * R * R / (2 * M_R)).sqrt() * arb("0.9")
+        q0 = exact_mid(min(arb("0.04"), q0_est))
+        assert q0 > 0 and q0 < R
+        assert c2 - (M_R / (R * R)) * (q0 / R) ** 2 / (1 - (q0 / R) ** 2) > 0
+        return q0
+
+    gap = (I0 - I_ref).lower()
+    assert gap > 0
+    q0_est = R * (gap / (2 * M_R)).sqrt() * arb("0.9")
+    q0 = exact_mid(min(arb("0.05"), q0_est))
+    assert q0 > 0 and q0 < R
+    assert I0 - M_R * (q0 / R) ** 2 / (1 - (q0 / R) ** 2) > I_ref
+    return q0
+
+
+def certify_gt_1d(mu: arb, h: arb, q_lo: arb, q_hi: arb, I_ref: arb, max_evals: int = 8000) -> int:
+    """Prove I(mu, h, q) > I_ref for all q in [q_lo, q_hi] via derivative + centered-form B&B."""
+    stack = [(q_lo, q_hi)]
+    evals = 0
+    while stack:
+        a, b = stack.pop()
+        evals += 1
+        assert evals <= max_evals, f"B&B exceeded {max_evals} at [{a.str(8)}, {b.str(8)}]"
+        box = a.union(b)
+        val = I_thouless_mu_safe_arb(mu, h, box)
+        if val is not None and val.lower() > I_ref:
+            continue
+        dv = dI_dq_arb(mu, h, box)
+        if dv is not None:
+            if dv > 0:
+                va = I_thouless_mu_safe_arb(mu, h, a)
+                if va is not None and va.lower() > I_ref:
+                    continue
+            elif dv < 0:
+                vb = I_thouless_mu_safe_arb(mu, h, b)
+                if vb is not None and vb.lower() > I_ref:
+                    continue
+            else:
+                m = exact_mid((a + b) / 2)
+                vm = I_thouless_mu_safe_arb(mu, h, m)
+                if vm is not None and (vm + dv * (box - m)).lower() > I_ref:
+                    continue
+        assert b - a > arb("1e-22"), f"B&B stalled at [{a.str(12)}, {b.str(12)}]: val={val}"
+        m = exact_mid((a + b) / 2)
+        stack.append((a, m))
+        stack.append((m, b))
+    return evals
+
+
+def certify_unique_global_min_1d(mu: arb, h: arb, ql: arb, qh: arb, Q_cut: arb,
+                                 d_out_str: str = "0.002", q0_mode: str = "below_ref",
+                                 exclude_q0_vs_ref: bool = True) -> tuple[arb, int]:
+    """Certify unique global minimizer on (0, inf) (or [0, inf)) lies in [ql, qh] for all (mu, h) in balls."""
+    dl = dI_dq_arb(mu, h, ql)
+    dh_ = dI_dq_arb(mu, h, qh)
+    assert dl is not None and dh_ is not None and dl < 0 and dh_ > 0
+    assert d2I_dq2_arb(mu, h, ql.union(qh)) > 0
+    qm = exact_mid((ql + qh) / 2)
+    I_qm = I_thouless_mu_safe_arb(mu, h, qm)
+    assert I_qm is not None
+    # Any point qm in [ql, qh] yields a valid upper bound on min_{[ql, qh]} I(q);
+    # Strict convexity on [ql, qh] with I'(q*) = 0 gives I(qm) - 0.5 * max(d2I) * rad_q^2 <= I(q*) <= I(qm).
+    d2_well = d2I_dq2_arb(mu, h, ql.union(qh))
+    assert d2_well > 0
+    rad_q = max(qm - ql, qh - qm).upper()
+    I_min_lb = (I_qm - arb("0.5") * d2_well.upper() * rad_q * rad_q).lower()
+    I_min_ub = I_qm.upper()
+    I_min_enc = I_min_lb.union(I_min_ub)
+    I_ref = I_min_ub
+    # Analytic tail proof: for alpha = Q^2/4 - mu > 0, J >= 0 so I >= sqrt(Q^2/4 - mu).
+    assert Q_cut * Q_cut / 4 - mu.upper() > 0
+    assert (Q_cut * Q_cut / 4 - mu.upper()).sqrt() > I_ref
+    d_out = arb(d_out_str)
+    # Strict convexity on [ql - d_out, qh + d_out] proves uniqueness AND monotonicity to both sides of [ql, qh]!
+    assert d2I_dq2_arb(mu, h, (ql - d_out).union(qh + d_out)) > 0
+    if q0_mode == "below_ref":
+        q0 = certify_q0_window(mu, h, I_ref, "below_ref")
+        I_cmp_lo = I_ref
+    else:
+        I0_lo = I_thouless_mu_arb(mu, h, arb(0)).lower()
+        assert I0_lo > I_ref or (not exclude_q0_vs_ref)
+        q0 = certify_q0_window(mu, h, I_ref, "local_min")
+        I_cmp_lo = I_ref
+    ev1 = certify_gt_1d(mu, h, q0, exact_mid(ql - d_out), I_cmp_lo)
+    ev2 = certify_gt_1d(mu, h, exact_mid(qh + d_out), Q_cut, I_ref)
+    return I_min_enc, ev1 + ev2
 
 
 def I_thouless_arb(h: arb, q: arb) -> arb:
@@ -464,8 +806,30 @@ def run_check2_thouless(summary: dict) -> arb:
         assert diff < arb("1e-12"), f"Closed form vs quad mismatch at ({hs},{qs}): {diff}"
     print("  4/4 radial-integral cross-checks passed (< 1e-12)")
 
+    # Cross-check exact derivatives (dI/dQ, d^2I/dQ^2, dI/dh at fixed n and fixed mu) vs high-precision central FD
+    d_step = arb("1e-18")
+    for hs, qs in [("0.5", "0.6"), ("0.748405297697", "0.99998463"), ("0.8", "1.2"), ("1.2", "2.5")]:
+        hh_t, qq_t = arb(hs), arb(qs)
+        mm_t = mu_ideal_arb(hh_t)
+        d1_ex = dI_dq_arb(mm_t, hh_t, qq_t)
+        d1_fd = (I_thouless_mu_arb(mm_t, hh_t, qq_t + d_step) - I_thouless_mu_arb(mm_t, hh_t, qq_t - d_step)) / (2 * d_step)
+        assert d1_ex is not None and abs(d1_ex - d1_fd) < arb("1e-22")
+        d2_ex = d2I_dq2_arb(mm_t, hh_t, qq_t)
+        d2_fd = (dI_dq_arb(mm_t, hh_t, qq_t + d_step) - dI_dq_arb(mm_t, hh_t, qq_t - d_step)) / (2 * d_step)
+        assert abs(d2_ex - d2_fd) < arb("1e-20")
+    for qs in ["0", "0.5", "1.0", "1.5"]:
+        hh_t, qq_t = arb("0.748405297699"), arb(qs)
+        mm_t = mu_ideal_arb(hh_t)
+        dh_ex = dI_dh_fixed_n_arb(mm_t, hh_t, qq_t)
+        dh_fd = (I_thouless_arb(hh_t + d_step, qq_t) - I_thouless_arb(hh_t - d_step, qq_t)) / (2 * d_step)
+        assert abs(dh_ex - dh_fd) < arb("1e-20")
+    print("  exact derivative cross-checks (dI/dQ, d^2I/dQ^2, dI/dh) passed (< 1e-20)")
+
     # Certify eta_* root of eta*tanh(eta) - 1 = 0 (strictly increasing on (0, inf))
-    eta_star = certify_root_ivt(lambda e: e * e.tanh() - 1, "1.199678640257733834", rad_str="1e-40", increasing=True)
+    eta_star = certify_root_ivt(
+        lambda e: e * e.tanh() - 1, "1.199678640257733834", rad_str="1e-40",
+        increasing=True, deriv=lambda e: e.tanh() + e / (e.cosh() ** 2),
+    )
     e2 = eta_star * eta_star
     h_ff_d0 = arb(1) / (2 * (e2 - 1).sqrt())
     h_ff_hcc = arb(1) / (2 * (e2 - 1)).sqrt()
@@ -477,83 +841,110 @@ def run_check2_thouless(summary: dict) -> arb:
     assert abs(dI_num - dI_wc) < arb("1e-5")
 
     h_pol = arb(2) ** (arb(-1) / 3)
-    I_pol = I_thouless_mu_arb(h_pol, h_pol, arb(0))
+    I_pol = I_thouless_mu_arb(h_pol, h_pol, arb(0), kfd_zero=True)
     h_mu0 = arb(2) ** (arb(2) / 3)
     I_mu0 = I_thouless_mu_arb(arb(0), h_mu0, arb(0))
     assert abs(I_mu0 - 2 * arb(2) ** (arb(1) / 3) / arb.pi()) < arb("1e-40")
 
-    # Exact curvature sign change h_curv where d^2I/dQ^2|_{Q=0} = 0
+    # Exact curvature sign change h_curv where d^2I/dQ^2|_{Q=0} = 0 (IVT verified on exact formula)
     h_curv = certify_root_ivt(d2I_q0_arb, "0.6965661189727555", rad_str="1e-24", fd_step_str="1e-8", increasing=True)
     I_curv = I_thouless_arb(h_curv, arb(0))
 
-    # Exact first-order double-well termination point (h_split, Q*_split, I_split)
-    def min_q_split(h: arb) -> tuple[arb, arb]:
-        # Bracket minimum of I(h, Q) near Q=1 (strictly above kink kfu-kfd ~ 0.97445)
-        def dI_dq(q: arb) -> arb:
-            dq = arb("1e-10")
-            return (I_thouless_arb(h, q + dq) - I_thouless_arb(h, q - dq)) / (2 * dq)
-        q_opt = certify_root_ivt(dI_dq, "0.999984632724", rad_str="1e-14", fd_step_str="1e-7", increasing=True)
-        return q_opt, I_thouless_arb(h, q_opt)
-
+    # Certified switch in the bare normal-state optimizing momentum: (h_split, Q*_split, I_split, P_N)
     h_sp_lo = arb("0.748405297695")
     h_sp_hi = arb("0.748405297699")
-    q_lo, i_lo = min_q_split(h_sp_lo)
-    q_hi, i_hi = min_q_split(h_sp_hi)
-    assert i_lo < I_thouless_arb(h_sp_lo, arb(0))
-    assert i_hi > I_thouless_arb(h_sp_hi, arb(0))
+    mu_sp_lo = mu_ideal_arb(h_sp_lo)
+    mu_sp_hi = mu_ideal_arb(h_sp_hi)
+    ql_sp, qh_sp = exact_mid(arb("0.9999846240")), exact_mid(arb("0.9999846242"))
+    # 1) At h_sp_lo: Q*_split in [ql_sp, qh_sp] is the unique global minimizer on (0, inf) and beats Q=0!
+    I_well_lo, ev_sp_lo = certify_unique_global_min_1d(mu_sp_lo, h_sp_lo, ql_sp, qh_sp, arb(3), q0_mode="local_min")
+    I0_sp_lo = I_thouless_mu_arb(mu_sp_lo, h_sp_lo, arb(0))
+    assert I_well_lo < I0_sp_lo
+    # 2) At h_sp_hi: I(h_sp_hi, Q) > I(h_sp_hi, 0) globally for ALL Q in (0, inf)!
+    I0_sp_hi = I_thouless_mu_arb(mu_sp_hi, h_sp_hi, arb(0))
+    q0_sp_hi = certify_q0_window(mu_sp_hi, h_sp_hi, I0_sp_hi, "local_min")
+    ev_sp_hi = certify_gt_1d(mu_sp_hi, h_sp_hi, q0_sp_hi, arb(3), I0_sp_hi)
+    # 3) Across 4 sub-intervals covering h_split = [h_sp_lo, h_sp_hi]: certify Q* in [ql_sp, qh_sp]
+    #    is the unique finite-Q stationary minimum and d/dh[I(h, Q*(h)) - I(h, 0)] > 0 (unique switch in bracket)!
+    for j in range(4):
+        ha_s = exact_mid((h_sp_lo + (h_sp_hi - h_sp_lo) * j / 4).lower())
+        hb_s = exact_mid((h_sp_lo + (h_sp_hi - h_sp_lo) * (j + 1) / 4).upper())
+        hsub = ha_s.union(hb_s)
+        msub = mu_box_arb(ha_s, hb_s)
+        assert dI_dq_arb(msub, hsub, ql_sp) < 0 and dI_dq_arb(msub, hsub, qh_sp) > 0
+        assert d2I_dq2_arb(msub, hsub, ql_sp.union(qh_sp)) > 0
+        ddiff_dh = dI_dh_fixed_n_arb(msub, hsub, ql_sp.union(qh_sp)) - dI_dh_fixed_n_arb(msub, hsub, arb(0))
+        assert ddiff_dh > 0, f"Switch monotonicity failed on sub {j}: {ddiff_dh}"
+    # Also certify barrier strictly exceeds max(I0, I_well) on full h_split via sub-intervals!
+    ev_sp_all = 0
+    for j in range(4):
+        ha_s = exact_mid((h_sp_lo + (h_sp_hi - h_sp_lo) * j / 4).lower())
+        hb_s = exact_mid((h_sp_lo + (h_sp_hi - h_sp_lo) * (j + 1) / 4).upper())
+        hsub = ha_s.union(hb_s)
+        msub = mu_box_arb(ha_s, hb_s)
+        _, ev_j = certify_unique_global_min_1d(msub, hsub, ql_sp, qh_sp, arb(3), q0_mode="local_min", exclude_q0_vs_ref=False)
+        ev_sp_all += ev_j
     h_split = h_sp_lo.union(h_sp_hi)
-    q_split = q_lo.union(q_hi)
-    I_split = I_thouless_arb(h_split, arb(0))
-    mu_split = mu_ideal_arb(h_split)
+    q_split = ql_sp.union(qh_sp)
+    I_split = I0_sp_lo.union(I0_sp_hi)
+    mu_split = mu_box_arb(h_sp_lo, h_sp_hi)
+    P_split = ((mu_split + h_split) ** (arb(3) / 2) - (mu_split - h_split) ** (arb(3) / 2)) / 2
     kfu_sp = (mu_split + h_split).sqrt()
     kfd_sp = (mu_split - h_split).sqrt()
     assert q_split > kfu_sp - kfd_sp  # strictly to the right of the Kohn cusp!
+    print(f"  h_split global Q-exclusion certified (evals: lo={ev_sp_lo}, hi={ev_sp_hi}, bracket={ev_sp_all}; unique switch in bracket)")
 
-    # Thouless benchmarks at 1/(k_F a_s) = -1.0, -0.5, 0.0 (unitarity)
+    # Certified bare-ladder Thouless benchmarks at 1/(k_F a_s) = -1.0, -0.5, 0.0 (unitarity)
     benchmarks = {}
-    for inva_s, h_g, q_g in [("-1", "0.1646614247", "0.1968202984"),
-                             ("-0.5", "0.3351011348", "0.4002240545"),
-                             ("0", "0.6020411894", "0.7417929868")]:
+    bench_specs = [
+        ("-1", "0.16466141", "0.16466144", "0.1968202", "0.1968204", "0.1119908449"),
+        ("-0.5", "0.33510112", "0.33510115", "0.4002240", "0.4002242", "0.2426191431"),
+        ("0", "0.60204117", "0.60204120", "0.7417929", "0.7417931", "0.5131102476"),
+    ]
+    for inva_s, h_l_s, h_h_s, q_l_s, q_h_s, h0_g in bench_specs:
         inva_t = arb(inva_s)
-        hh = arb(h_g)
-        # Certify optimal Q(h) and root I(h, Q(h)) = inva_t on tight bracket!
-        def q_opt_of(h_v: arb) -> arb:
-            dq = arb("1e-9")
-            return certify_root_ivt(
-                lambda q: (I_thouless_arb(h_v, q + dq) - I_thouless_arb(h_v, q - dq)) / (2 * dq),
-                q_g, rad_str="1e-11", fd_step_str="1e-6", increasing=True,
-            )
-        hl, hhi = hh - arb("1e-8"), hh + arb("1e-8")
-        assert I_thouless_arb(hl, q_opt_of(hl)) < inva_t < I_thouless_arb(hhi, q_opt_of(hhi))
-        h_cert = hl.union(hhi)
-        q_cert = q_opt_of(hh)
-        mu_cert = mu_ideal_arb(h_cert)
-        P_cert = ((mu_cert + h_cert) ** (arb(3) / 2) - (mu_cert - h_cert) ** (arb(3) / 2)) / 2
-        # Q=0 only reference
-        h0_cert = certify_root_ivt(lambda x: I_thouless_arb(x, arb(0)) - inva_t,
-                                   "0.1119908449" if inva_s == "-1" else ("0.2426191431" if inva_s == "-0.5" else "0.5131102476"),
-                                   rad_str="1e-15", fd_step_str="1e-8", increasing=True)
+        hl, hh = arb(h_l_s), arb(h_h_s)
+        ml, mh = mu_ideal_arb(hl), mu_ideal_arb(hh)
+        ql, qh = exact_mid(arb(q_l_s)), exact_mid(arb(q_h_s))
+        qm = exact_mid((ql + qh) / 2)
+        # 1) At hl: I(hl, qm) < inva_t (so min_Q I(hl, Q) < inva_t)
+        assert I_thouless_mu_arb(ml, hl, qm) < inva_t
+        # 2) At hh: I(hh, Q) > inva_t globally for ALL Q in [0, inf)!
+        q0_hh = certify_q0_window(mh, hh, inva_t, "below_ref")
+        ev_hh = certify_gt_1d(mh, hh, q0_hh, arb("3.24"), inva_t)
+        assert (arb("3.24") ** 2 / 4 - mh.upper()).sqrt() > inva_t
+        # 3) Across the FULL h bracket [hl, hh]: certify Q* in [ql, qh] is the unique global minimizer
+        #    on [0, inf) AND dI/dh(mu(h), h, Q*(h)) > 0 (unique crossing inside [hl, hh]!).
+        hc = hl.union(hh)
+        mc = mu_box_arb(hl, hh)
+        _, ev_b = certify_unique_global_min_1d(mc, hc, ql, qh, arb("3.24"), q0_mode="below_ref")
+        assert dI_dh_fixed_n_arb(mc, hc, ql.union(qh)) > 0
+        P_cert = ((mc + hc) ** (arb(3) / 2) - (mc - hc) ** (arb(3) / 2)) / 2
+        # Q=0 only reference with exact analytic derivative!
+        h0_cert = certify_root_ivt(
+            lambda x: I_thouless_arb(x, arb(0)) - inva_t, h0_g,
+            rad_str="1e-15", increasing=True,
+            deriv=lambda x: dI_dh_fixed_n_arb(mu_ideal_arb(x), x, arb(0)),
+        )
+        print(f"  bench {inva_s:>4s} certified across full h bracket (evals: hh={ev_hh}, hc={ev_b})")
         benchmarks[inva_s] = {
-            "h_Th": fmt_outward_interval(h_cert, 7),
-            "Q_Th": fmt_outward_interval(q_cert, 7),
+            "h_Th": fmt_outward_interval(hc, 7),
+            "Q_Th": fmt_outward_interval(ql.union(qh), 7),
             "P_N": fmt_outward_interval(P_cert, 6),
             "h_Th_Q0": fmt_outward_interval(h0_cert, 7),
         }
 
     # Global analytical tail proof for Q >= 3 at h >= 0.7 (and Q >= 3.24 for 0 < h <= 2^(2/3)):
-    # Whenever alpha = Q^2/4 - mu > 0, J(kf, Q, mu) >= 0 so I(h, Q) >= sqrt(Q^2/4 - mu).
-    # For h >= 0.7: mu <= mu(0.7) < 0.86, I(h, 0) <= (2/pi)*2^(1/3) < 0.81 (check on [0.7, 2.0]).
     mu_07 = mu_ideal_arb(arb("0.7"))
     I_upper_pol = 2 * arb(2) ** (arb(1) / 3) / arb.pi()
     tail_lb_q3_h07 = (arb(9) / 4 - mu_07).sqrt()
     assert tail_lb_q3_h07 > I_upper_pol
-    # Also for all 0 < h <= 2^(2/3): mu in [0, 1], so I(h, 0) <= (2/pi)*(kfu+kfd) <= 4/pi (for mu < 0, I(h,0) grows like sqrt(-mu)).
     assert (arb("3.24") ** 2 / 4 - 1).sqrt() > arb(4) / arb.pi()
 
-    # Certified 2D interval exclusion of I(h, Q) < I(h, 0) on [0.750, 2.0] x [0.02, 3.0]
-    # (Quick coarse check with exact arb midpoint + Lipschitz? Better: test h_grid & Q_grid points!)
+    # Sampled spot-check of I(h, Q) > I(h, 0) on h >= 0.750, Q in [0.02, 3.0] (including cusps h_pol, h_mu0).
+    # (Full continuous 1D exclusion IS certified at h_sp_hi above; continuous 2D exclusion over the full half-plane
+    #  h > h_split remains outside this script.)
     excl_min = arb(100)
-    # Include h in [0.750, 1.587, 1.5875, 2.0, 5.0] and verify strict positivity of I(h,Q)-I(h,0)
     h_excl_vals = [arb("0.750"), arb("0.76"), arb("0.78"), arb("0.794"), arb("0.85"), arb("1.0"), arb("1.3"), arb("1.588"), arb("2.0"), arb("5.0")]
     for hh in h_excl_vals:
         i0 = I_thouless_arb(hh, arb(0))
@@ -563,11 +954,10 @@ def run_check2_thouless(summary: dict) -> arb:
             assert diff > 0, f"Found Q>0 beating Q=0 at h={hh}, Q={qq}: {diff}"
             if diff.lower() < excl_min:
                 excl_min = diff.lower()
-    # Also explicitly check at the exact cusps h = h_pol (mu = h_pol) and h = h_mu0 (mu = 0)
     for hh_c, mu_c, i0_c in [(h_pol, h_pol, I_pol), (h_mu0, arb(0), I_mu0)]:
         for m in range(1, 151):
             qq = arb(m) * arb("0.02")
-            diff = I_thouless_mu_arb(mu_c, hh_c, qq) - i0_c
+            diff = I_thouless_mu_arb(mu_c, hh_c, qq, kfd_zero=True) - i0_c
             assert diff > 0
             if diff.lower() < excl_min:
                 excl_min = diff.lower()
@@ -577,7 +967,7 @@ def run_check2_thouless(summary: dict) -> arb:
     print(f"  dI_wc      = {fmt_outward_interval(dI_wc, 10)}  (check at h=1e-4: {fmt_outward_interval(dI_num, 6)})")
     print(f"  h_pol      = {fmt_outward_interval(h_pol, 12)}  I_pol = {fmt_outward_interval(I_pol, 12)}")
     print(f"  h_curv     = {fmt_outward_interval(h_curv, 12)}  I_curv = {fmt_outward_interval(I_curv, 12)}")
-    print(f"  h_split    = {fmt_outward_interval(h_split, 11)}  Q*_split = {fmt_outward_interval(q_split, 9)}  I_split = {fmt_outward_interval(I_split, 11)}")
+    print(f"  h_split    = {fmt_outward_interval(h_split, 11)}  Q*_split = {fmt_outward_interval(q_split, 9)}  I_split = {fmt_outward_interval(I_split, 11)}  P_N = {fmt_outward_interval(P_split, 8)}")
     print(f"  kfu-kfd at h_split = {fmt_outward_interval(kfu_sp - kfd_sp, 9)} (< Q*_split)")
     print(f"  Q>=3 lb at h>=0.7: sqrt(9/4 - mu(0.7)) = {fmt_floor_lb(tail_lb_q3_h07, 6)} > 2*2^(1/3)/pi = {fmt_ceil_ub(I_upper_pol, 6)}")
     print(f"  min(I(h,Q)-I(h,0)) over sampled h>=0.75, Q in [0.02, 3.0]: >= {fmt_floor_lb(excl_min, 8)} > 0")
@@ -599,6 +989,7 @@ def run_check2_thouless(summary: dict) -> arb:
         "h_split": fmt_outward_interval(h_split, 11),
         "Q_split": fmt_outward_interval(q_split, 9),
         "I_split": fmt_outward_interval(I_split, 11),
+        "P_split": fmt_outward_interval(P_split, 8),
         "kfu_minus_kfd_split": fmt_outward_interval(kfu_sp - kfd_sp, 9),
         "benchmarks": benchmarks,
     }
@@ -656,34 +1047,50 @@ def n_N_mu1_arb(h: arb) -> arb:
     return (u ** (arb(3) / 2) + d ** (arb(3) / 2)) / (6 * arb.pi() ** 2)
 
 
+def domega_N_dh_mu1_arb(h: arb) -> arb:
+    u = max(arb(0), 1 + h)
+    d = max(arb(0), 1 - h)
+    return -(u ** (arb(3) / 2) - d ** (arb(3) / 2)) / (6 * arb.pi() ** 2)
+
+
 def hc_of_om_arb(om_s: arb, guess: str) -> arb:
     rad = max(arb("1e-12"), 200 * arb(om_s.rad()))
-    return certify_root_ivt(lambda h: omega_N_mu1_arb(h) - om_s, guess, rad_str=str(float(rad.upper())), fd_step_str="1e-8", increasing=False)
+    return certify_root_ivt(
+        lambda h: omega_N_mu1_arb(h) - om_s, guess,
+        rad_str=str(float(rad.upper())), increasing=False,
+        deriv=domega_N_dh_mu1_arb,
+    )
 
 
-def min_I_mu1_arb(h: arb, q_guess: str) -> tuple[arb, arb]:
-    h_lo = exact_mid(h.lower())
-    h_hi = exact_mid(h.upper())
-    assert h_lo <= h.lower() and h_hi >= h.upper()
-    dq = arb("1e-9")
-
-    def _opt_at(hp: arb) -> tuple[arb, arb]:
-        q_opt = certify_root_ivt(
-            lambda q: (I_thouless_mu_arb(arb(1), hp, q + dq) - I_thouless_mu_arb(arb(1), hp, q - dq)) / (2 * dq),
-            q_guess, rad_str="1e-9", fd_step_str="1e-6", increasing=True,
-        )
-        return q_opt, I_thouless_mu_arb(arb(1), hp, q_opt)
-
-    q_l, i_l = _opt_at(h_lo)
-    if h_lo == h_hi:
-        return q_l, i_l
-    q_h, i_h = _opt_at(h_hi)
-    # I(1, h, q) is monotone in h on this window; verify directly and take hull
-    return q_l.union(q_h), i_l.union(i_h)
+def certify_global_min_I_mu1_arb(h: arb, ql: arb, qh: arb, Q_cut: arb,
+                                 d_out_str: str = "0.01", n_sub: int = 1) -> tuple[arb, int]:
+    """Certify unique global minimum of I(mu=1, h, Q) over Q in [0, inf) lies in [ql, qh] for all h in ball."""
+    assert h > 0 and h < 1
+    if n_sub == 1:
+        return certify_unique_global_min_1d(arb(1), h, ql, qh, Q_cut, d_out_str=d_out_str, q0_mode="below_ref")
+    ha = exact_mid(h.lower())
+    hb = exact_mid(h.upper())
+    assert ha <= h.lower() and hb >= h.upper()
+    tot_ev = 0
+    enc = None
+    for j in range(n_sub):
+        sa = exact_mid((ha + (hb - ha) * j / n_sub).lower())
+        sb = exact_mid((ha + (hb - ha) * (j + 1) / n_sub).upper())
+        val_j, ev_j = certify_unique_global_min_1d(arb(1), sa.union(sb), ql, qh, Q_cut, d_out_str=d_out_str, q0_mode="below_ref")
+        enc = val_j if enc is None else enc.union(val_j)
+        tot_ev += ev_j
+    return enc, tot_ev
 
 
 def run_check3_mean_field(summary: dict, eta_star: arb) -> None:
-    print("=== CHECK 3: THEOREM 2 — EXACT GRAND-CANONICAL MEAN-FIELD CROSSING ===")
+    print("=== CHECK 3: THEOREM 2 — GRAND-CANONICAL MEAN-FIELD CROSSING (COMMON mu) ===")
+    # Cross-check exact dI/dh at fixed mu=1 against central FD
+    d_step = arb("1e-18")
+    ex_dh = dI_dh_mu_arb(arb(1), arb("0.301896"), arb("0.356313"))
+    fd_dh = (I_thouless_mu_arb(arb(1), arb("0.301896") + d_step, arb("0.356313")) -
+             I_thouless_mu_arb(arb(1), arb("0.301896") - d_step, arb("0.356313"))) / (2 * d_step)
+    assert abs(ex_dh - fd_dh) < arb("1e-22")
+
     # 1. Unitarity (eta = 0): bracket D/mu tightly with K=4000
     Du_lo, Du_hi = arb("1.1622005"), arb("1.1622006")
     eu_lo, nu_lo, ou_lo = bcs_mu1_arb(Du_lo, K=4000)
@@ -691,10 +1098,7 @@ def run_check3_mean_field(summary: dict, eta_star: arb) -> None:
     assert eu_lo < 0 < eu_hi
     D_u = Du_lo.union(Du_hi)
     n_u = nu_lo.union(nu_hi)
-    # By exact gap equation, eta_u == 0 at D_u, so omit the -D^2*eta/(8pi) term!
     om_u = ou_lo.union(ou_hi)
-    # Also note for monotonicity of om_S(D) with fixed eta=0, om_S is stationary at D_u:
-    # check variation over D in [Du_lo, Du_hi] using exact gap-derivative bound |dOm/dD| = D*|eta|/(4pi):
     eta_u_bd = eu_lo.union(eu_hi)
     om_u_env = D_u * D_u * abs(eta_u_bd) / (8 * arb.pi())
     om_u = om_u + arb(0, om_u_env.upper())
@@ -705,31 +1109,42 @@ def run_check3_mean_field(summary: dict, eta_star: arb) -> None:
     assert omega_N_mu1_arb(hc_lo_u) - om_u > 0 and omega_N_mu1_arb(hc_hi_u) - om_u < 0
     hc_u = hc_lo_u.union(hc_hi_u)
     hc_over_D_u = hc_u / D_u
-    # Unitarity h_FF/mu (where min_Q I(mu=1, h, Q) = 0):
+    # Unitarity h_FF/mu: global Q-minimization over [0, inf) + strict envelope monotonicity dI/dh > 0!
     hff_u_lo, hff_u_hi = arb("0.66991"), arb("0.66993")
-    _, if_lo = min_I_mu1_arb(hff_u_lo, "0.7825")
-    _, if_hi = min_I_mu1_arb(hff_u_hi, "0.7825")
-    assert if_lo < 0 < if_hi
+    ql_u, qh_u = exact_mid(arb("0.7824")), exact_mid(arb("0.7826"))
     hff_u = hff_u_lo.union(hff_u_hi)
+    if_lo, ev_u1 = certify_global_min_I_mu1_arb(hff_u_lo, ql_u, qh_u, arb("2.5"))
+    if_hi, ev_u2 = certify_global_min_I_mu1_arb(hff_u_hi, ql_u, qh_u, arb("2.5"))
+    assert if_lo < 0 < if_hi
+    _, ev_u3 = certify_global_min_I_mu1_arb(hff_u, ql_u, qh_u, arb("2.5"), d_out_str="0.01", n_sub=16)
+    assert dI_dh_mu_arb(arb(1), hff_u, ql_u.union(qh_u)) > 0
     assert hff_u < hc_u
 
-    # 2. Exact Sheehy-Radzihovsky crossing h_FF(eta) = h_c(eta)
+    # 2. Local crossing of bare single-plane-wave FF instability branch with uniform BCS/N coexistence (common mu)
     Dc_lo, Dc_hi = arb("0.430552"), arb("0.430558")
     ec_lo, nc_lo, oc_lo = bcs_mu1_arb(Dc_lo, K=2000)
     ec_hi, nc_hi, oc_hi = bcs_mu1_arb(Dc_hi, K=2000)
+    assert ec_lo < ec_hi and nc_lo < nc_hi and oc_hi < oc_lo
     hc_lo = hc_of_om_arb(oc_lo, "0.301896")
     hc_hi = hc_of_om_arb(oc_hi, "0.301896")
-    _, minI_lo = min_I_mu1_arb(hc_lo, "0.356313")
-    _, minI_hi = min_I_mu1_arb(hc_hi, "0.356313")
+    assert hc_lo < hc_hi
+    hc_c = hc_lo.union(hc_hi)
+    ql_c, qh_c = exact_mid(arb("0.356310")), exact_mid(arb("0.356316"))
+    minI_lo, ev_c1 = certify_global_min_I_mu1_arb(hc_lo, ql_c, qh_c, arb("2.5"))
+    minI_hi, ev_c2 = certify_global_min_I_mu1_arb(hc_hi, ql_c, qh_c, arb("2.5"))
     # Below Dc, h_FF > h_c so minI(hc) - eta < 0; above Dc, minI(hc) - eta > 0!
     assert (minI_lo - ec_lo) < 0 and (minI_hi - ec_hi) > 0
-    # Use exact envelope/point-endpoint union for n_S and om_S on [Dc_lo, Dc_hi]
+    # Certify Q_c globally on the ENTIRE hc_c bracket + envelope-theorem monotonicity of minI(hc(D)) - eta(D) on [Dc_lo, Dc_hi]!
+    _, ev_c3 = certify_global_min_I_mu1_arb(hc_c, ql_c, qh_c, arb("2.5"), d_out_str="0.01", n_sub=16)
+    q_c = ql_c.union(qh_c)
     Dc = Dc_lo.union(Dc_hi)
     ec = ec_lo.union(ec_hi)
     nc = nc_lo.union(nc_hi)
-    oc = oc_lo.union(oc_hi)
-    hc_c = hc_lo.union(hc_hi)
-    q_c, _ = min_I_mu1_arb(hc_c, "0.356313")
+    dIdh_c = dI_dh_mu_arb(arb(1), hc_c, q_c)
+    assert dIdh_c > 0
+    dn_c = ((1 + hc_c) ** (arb(3) / 2) - (1 - hc_c) ** (arb(3) / 2)) / (6 * arb.pi() ** 2)
+    mono_fac = (Dc * Dc / (8 * arb.pi() * dn_c)) * dIdh_c - 1
+    assert mono_fac > 0, f"Crossing uniqueness failed: {mono_fac}"
     nn_c = n_N_mu1_arb(hc_c)
     kFS = (3 * arb.pi() ** 2 * nc) ** (arb(1) / 3)
     kFN = (3 * arb.pi() ** 2 * nn_c) ** (arb(1) / 3)
@@ -737,11 +1152,11 @@ def run_check3_mean_field(summary: dict, eta_star: arb) -> None:
     inva_N = ec / kFN
     PN_c = ((1 + hc_c) ** (arb(3) / 2) - (1 - hc_c) ** (arb(3) / 2)) / ((1 + hc_c) ** (arb(3) / 2) + (1 - hc_c) ** (arb(3) / 2))
 
-    # 3. Verify that at 1/(kF_S a_s) = -0.46 (D/mu = 0.50), FF is strictly preempted by h_c!
+    # 3. Verify that at D/mu = 0.50 (1/(kF_S a_s) ~ -0.466), bare FF instability is strictly below h_c!
     e_50, n_50, o_50 = bcs_mu1_arb(arb("0.50"), K=2000)
     inva_50 = e_50 / ((3 * arb.pi() ** 2 * n_50) ** (arb(1) / 3))
     hc_50 = hc_of_om_arb(o_50, "0.350")
-    _, minI_50 = min_I_mu1_arb(hc_50, "0.412")
+    minI_50, ev_50 = certify_global_min_I_mu1_arb(hc_50, exact_mid(arb("0.411")), exact_mid(arb("0.413")), arb("2.5"), d_out_str="0.01", n_sub=4)
     assert minI_50 - e_50 > arb("0.011")
 
     # 4. Weak-coupling FF quartic positivity: Omega_FF(D) / (N0 * D0^2 * D^4) -> 1/2 at h=h_FF, b=b_FF
@@ -752,7 +1167,6 @@ def run_check3_mean_field(summary: dict, eta_star: arb) -> None:
 
     def om_ff_wc(D: arb) -> arb:
         bps = sorted([arb(-1), arb(1), (h_ff - D) / b_ff, (h_ff + D) / b_ff, h_ff / b_ff], key=lambda z: float(z))
-        # Exact integration on each smooth piece
         tot = arb(0)
         for x0, x1 in zip(bps, bps[1:]):
             xm = (x0 + x1) / 2
@@ -774,10 +1188,10 @@ def run_check3_mean_field(summary: dict, eta_star: arb) -> None:
     ratio_01 = om_01 / (D_t ** 4)
     assert abs(ratio_01 - arb("0.5")) < arb("2e-4")
 
-    print(f"  unitarity: D/mu={fmt_outward_interval(D_u, 6)}, xi_MF={fmt_outward_interval(xi_mf, 6)}, D/EF={fmt_outward_interval(D_over_EF, 6)}, hc/mu={fmt_outward_interval(hc_u, 6)}, hFF/mu={fmt_outward_interval(hff_u, 5)} < hc/mu")
-    print(f"  SR crossing: D/mu={fmt_outward_interval(Dc, 6)}, hc/mu={fmt_outward_interval(hc_c, 6)}, Q/sqrt(mu)={fmt_outward_interval(q_c, 6)}, eta={fmt_outward_interval(ec, 6)}")
-    print(f"    1/(kF_S a_s)={fmt_outward_interval(inva_S, 6)}, 1/(kF_N a_s)={fmt_outward_interval(inva_N, 6)}, nN/nS={fmt_outward_interval(nn_c/nc, 6)}, P_N={fmt_outward_interval(PN_c, 6)}")
-    print(f"  at D/mu=0.50 (1/(kF_S a_s)={fmt_outward_interval(inva_50, 4)}): minI(hc)-eta = {fmt_outward_interval(minI_50 - e_50, 5)} > 0")
+    print(f"  unitarity: D/mu={fmt_outward_interval(D_u, 6)}, xi_MF={fmt_outward_interval(xi_mf, 6)}, D/EF={fmt_outward_interval(D_over_EF, 6)}, hc/mu={fmt_outward_interval(hc_u, 6)}, hFF/mu={fmt_outward_interval(hff_u, 5)} < hc/mu (evals={ev_u1}+{ev_u2}+{ev_u3})")
+    print(f"  crossing (bare FF vs uniform BCS/N at common mu): D/mu={fmt_outward_interval(Dc, 6)}, hc/mu={fmt_outward_interval(hc_c, 6)}, Q/sqrt(mu)={fmt_outward_interval(q_c, 6)}, eta={fmt_outward_interval(ec, 6)} (evals={ev_c1}+{ev_c2}+{ev_c3}, mono_fac={fmt_floor_lb(mono_fac, 4)}>0)")
+    print(f"    uniform-state densities at common mu: 1/(kF_S a_s)={fmt_outward_interval(inva_S, 6)}, 1/(kF_N a_s)={fmt_outward_interval(inva_N, 6)}, nN/nS={fmt_outward_interval(nn_c/nc, 6)}, P_N={fmt_outward_interval(PN_c, 6)}")
+    print(f"  at D/mu=0.50 (1/(kF_S a_s)={fmt_outward_interval(inva_50, 4)}): minI(hc)-eta = {fmt_outward_interval(minI_50 - e_50, 5)} > 0 (evals={ev_50})")
     print(f"  wc FF quartic check at D=0.01: Omega/(N0*D0^2*D^4) = {fmt_outward_interval(ratio_01, 6)} (~ 0.5)")
 
     summary["theorem2"] = {
@@ -794,6 +1208,7 @@ def run_check3_mean_field(summary: dict, eta_star: arb) -> None:
         "crossing_inva_N": fmt_outward_interval(inva_N, 6),
         "crossing_nN_over_nS": fmt_outward_interval(nn_c / nc, 6),
         "crossing_PN": fmt_outward_interval(PN_c, 6),
+        "crossing_mono_fac_lb": fmt_floor_lb(mono_fac, 4),
         "wc_FF_quartic_D001": fmt_outward_interval(ratio_01, 6),
     }
 
@@ -994,13 +1409,84 @@ def run_check4_quartic_gl(summary: dict, eta_star: arb) -> None:
     ratio_FF_LO = J0 / beta_LO
     assert abs(ratio_FF_LO - arb(2) / (3 - 2 * e2)) < arb("1e-35")
 
-    # Non-pairwise rhombus integrals certified via Carlson R_F + Mobius reduction!
+    # Non-pairwise rhombus integrals certified via Carlson R_F + Mobius reduction (all satisfy m < 1, tilde_lambda_- < 1)!
     J_sq = J_rect_m0_certified(e2, arb(1), is_pi2=True, eps_str="1e-10")
     J_60 = J_rect_m0_certified(e2, arb(3) / 4, is_pi2=False)
     J_cube_diag = J_rect_m0_certified(e2, arb(8) / 9, is_pi2=False, eps_str="1e-9")
+    m_cf = eta_star / arb(3).sqrt()
+    assert m_cf < 1
     e2_eff = 2 * e2 / (3 - e2)
     scale_cf = 3 / (3 - e2)
     J_cube_face = J_rect_m0_certified(e2_eff, arb(1), is_pi2=True, eps_str="1e-10", scale=scale_cf)
+
+    # Shifted-square counterexample (b = (+-a, 0, m), (0, +-a, m) with m^2 = (16 - eta_*^2)/15 < 1, a^2 = eta_*^2 - m^2):
+    # Effective Mobius parameter is a^2/(1 - m^2) = 16 EXACTLY, entering Case C (1 < tilde_lambda_-) for t in (1/16, 1/2]!
+    m2_ss = (16 - e2) / 15
+    m_ss = m2_ss.sqrt()
+    a2_ss = e2 - m2_ss
+    assert 0 < m_ss < 1 and a2_ss > 0
+    assert abs(a2_ss / (1 - m2_ss) - 16) < arb("1e-35")
+    scale_ss = 1 / (1 - m2_ss)
+
+    def pos_ss(t, a):
+        lp, lm = 16 * (1 - t), 16 * t
+        if a and not (lp.real > 1 and lm.real > 0 and (lp - lm).real > 0):
+            return acb(arb.nan(), arb.nan())
+        return acb.elliptic_rf(lp / (lp - 1), lp / (lp - lm), acb(1)) / ((lp - 1) * (lp - lm)).sqrt(analytic=a)
+
+    def net_ss(t, a):
+        lp, lm = 16 * (1 - t), 16 * t
+        if a and not (lp.real > 1 and lm.real > 0 and (lp - lm).real > 0):
+            return acb(arb.nan(), arb.nan())
+        p = acb.elliptic_rf(lp / (lp - 1), lp / (lp - lm), acb(1)) / ((lp - 1) * (lp - lm)).sqrt(analytic=a)
+        n = acb.elliptic_rf(acb(0), (lp - lm) / (lm * (lp - 1)), acb(1)) / (lm * (lp - 1)).sqrt(analytic=a)
+        return p - n
+
+    # Cross-check Case C at t = 0.25 (lp = 12, lm = 4) directly against z-integrals on [zp, 1] and [0, zm]!
+    lp25, lm25 = arb(12), arb(4)
+    zp25 = (1 - 1 / lp25).sqrt()
+    zm25 = (1 - 1 / lm25).sqrt()
+
+    def _pos25_f(s, a):
+        z = zp25 + (1 - zp25) * s.sin() ** 2
+        return 2 * ((1 - zp25) / lp25).sqrt() * s.cos() / ((z + zp25) * (lm25 * z * z + 1 - lm25)).sqrt(analytic=a)
+
+    pos25_d = acb.integral(_pos25_f, arb(0), arb.pi() / 2, abs_tol=1e-13, rel_tol=1e-11, eval_limit=10000).real
+    neg25_d = acb.integral(
+        lambda s, a: 1 / (lm25 * ((lp25 - 1) - lp25 * zm25 * zm25 * s.sin() ** 2)).sqrt(analytic=a),
+        arb(0), arb.pi() / 2, abs_tol=1e-13, rel_tol=1e-11, eval_limit=10000,
+    ).real
+    assert abs(net_ss(acb("0.25"), False).real - (pos25_d - neg25_d)) < arb("1e-10")
+
+    i1_ss = acb.integral(pos_ss, arb(0), arb(1) / 16, abs_tol=1e-16, rel_tol=1e-14, eval_limit=20000).real
+    eps_ss = arb("1e-8")
+    pts_ss = [arb(1) / 16, exact_mid(arb("0.1")), exact_mid(arb("0.2")), exact_mid(arb("0.35"))]
+    d_ss = arb("0.1")
+    while d_ss > eps_ss:
+        pts_ss.append(exact_mid(arb("0.5") - d_ss))
+        d_ss /= 2
+    pts_ss.append(exact_mid(arb("0.5") - eps_ss))
+    pts_ss.sort(key=lambda z: float(z))
+    pts_u = [pts_ss[0]]
+    for pt in pts_ss[1:]:
+        if pt > pts_u[-1]:
+            pts_u.append(pt)
+    i2_ss = sum(
+        acb.integral(net_ss, a, b, abs_tol=1e-13, rel_tol=1e-11, eval_limit=20000).real
+        for a, b in zip(pts_u, pts_u[1:])
+    )
+    tail_p_ss = (eps_ss / (arb(56).sqrt() * (1 - 4 * eps_ss).sqrt())) * (arb("0.5") * (arb(9) / (8 * eps_ss)).log() + arb("0.5"))
+    tail_n_ss = (eps_ss / arb(7)) * (arb("0.5") * (arb(18) / eps_ss).log() + arb("1.5"))
+    J_shifted_sq = -arb("0.5") * scale_ss * (i1_ss + i2_ss + arb(0, max(tail_p_ss.upper(), tail_n_ss.upper())))
+    assert J_shifted_sq > 0
+    cos13_ss = (2 * m2_ss - e2) / e2
+    cos12_ss = m2_ss / e2
+    J13_ss = J_theta_arb(cos13_ss.acos(), eta_star)
+    J12_ss = J_theta_arb(cos12_ss.acos(), eta_star)
+    bb_ss_eq = 4 * J0 + 8 * J13_ss + 16 * J12_ss + 8 * J_shifted_sq
+    bb_ss_flip = 4 * J0 + 8 * J13_ss + 16 * J12_ss - 8 * J_shifted_sq
+    delta_flip_ss = bb_ss_flip - bb_ss_eq
+    assert bb_ss_flip < bb_ss_eq and delta_flip_ss < 0 and (delta_flip_ss + 16 * J_shifted_sq).contains(0)
 
     # Also cross-check J_cube_face Mobius theorem directly against unreduced u-integral at t = 0.25!
     m_cf = eta_star / arb(3).sqrt()
@@ -1086,10 +1572,53 @@ def run_check4_quartic_gl(summary: dict, eta_star: arb) -> None:
         }
         print(f"  {name:24s} M={M:2d}  bar_beta={fmt_outward_interval(bb, 5):>26s}  beta={fmt_outward_interval(beta, 6)}")
 
+    # Verify exact SNF phase-degeneracy audit for the structures with rectangles!
+    def rect_matrix_snf(vecs_list: list[tuple[float, float, float]]) -> tuple[int, int, list[int]]:
+        M_v = len(vecs_list)
+        vs = [[c / math.sqrt(sum(x * x for x in v)) for c in v] for v in vecs_list]
+        rows = []
+        for i in range(M_v):
+            for j in range(M_v):
+                for k in range(M_v):
+                    for l in range(M_v):
+                        if sum((vs[i][d] - vs[j][d] + vs[k][d] - vs[l][d]) ** 2 for d in range(3)) < 1e-18:
+                            if (i == j and k == l) or (i == l and j == k):
+                                continue
+                            r = [0] * M_v
+                            r[i] += 1; r[j] -= 1; r[k] += 1; r[l] -= 1
+                            rows.append(r)
+        if not rows:
+            return 0, M_v, []
+        S = fmpz_mat(rows).snf().tolist()
+        invs = [int(abs(S[idx][idx])) for idx in range(min(len(S), M_v)) if S[idx][idx] != 0]
+        return len(invs), M_v - len(invs), invs
+
+    phase_audit = {}
+    for name, vecs, _ in structures:
+        rank_a, null_a, invs_a = rect_matrix_snf(vecs)
+        phase_audit[name] = {"rank": rank_a, "nullity": null_a, "snf_invs": invs_a}
+    assert phase_audit["square (4 waves)"] == {"rank": 1, "nullity": 3, "snf_invs": [1]}
+    assert phase_audit["octahedron / SC (6)"] == {"rank": 2, "nullity": 4, "snf_invs": [1, 1]}
+    assert phase_audit["cube / FCC (8)"] == {"rank": 4, "nullity": 4, "snf_invs": [1, 1, 1, 1]}
+    assert phase_audit["hexagon (6 waves)"] == {"rank": 2, "nullity": 4, "snf_invs": [1, 1]}
+    # Check explicit hexagon degeneracy witness: phi = (pi/2, 0, 0, -pi/2, 0, 0) satisfies all 24 rectangle angles == 0!
+    hex_vecs = structures[6][1]
+    hex_phi = [arb.pi() / 2, arb(0), arb(0), -arb.pi() / 2, arb(0), arb(0)]
+    for i in range(6):
+        for j in range(6):
+            for k in range(6):
+                for l in range(6):
+                    if sum((hex_vecs[i][d] - hex_vecs[j][d] + hex_vecs[k][d] - hex_vecs[l][d]) ** 2 for d in range(3)) < 1e-18:
+                        if (i == j and k == l) or (i == l and j == k):
+                            continue
+                        assert abs(hex_phi[i] - hex_phi[j] + hex_phi[k] - hex_phi[l]) < arb("1e-40")
+
     print(f"  theta_c = {fmt_outward_interval(th_c_deg, 10)} deg")
     print(f"  J(0) = {fmt_outward_interval(J0, 12)}, J(pi) = -1/4 (exact), J(pi/2) = {fmt_outward_interval(J90_cf, 12)}")
     print(f"  beta_LO = {fmt_outward_interval(beta_LO, 12)}, beta_FF/beta_LO = {fmt_outward_interval(ratio_FF_LO, 10)}")
     print(f"  J_sq = {fmt_outward_interval(J_sq, 8)}, J_60 = {fmt_outward_interval(J_60, 10)}, J_cube_face = {fmt_outward_interval(J_cube_face, 8)}, J_cube_diag = {fmt_outward_interval(J_cube_diag, 5)}")
+    print(f"  shifted-square counterexample: m={fmt_outward_interval(m_ss, 8)} (< 1), J_rect={fmt_outward_interval(J_shifted_sq, 6)} (> 0), bar_beta_eq={fmt_outward_interval(bb_ss_eq, 5)}, bar_beta_flip={fmt_outward_interval(bb_ss_flip, 5)}, delta={fmt_outward_interval(bb_ss_flip - bb_ss_eq, 5)}")
+    print(f"  SNF phase audit: square/SC/cube unique mod U(1)xR^d (invs=all 1); hexagon has nullity=4>3 (1 extra continuous mode); 5 structures have 0 rectangles")
 
     summary["theorem3"] = {
         "theta_c_deg": fmt_outward_interval(th_c_deg, 10),
@@ -1102,6 +1631,11 @@ def run_check4_quartic_gl(summary: dict, eta_star: arb) -> None:
         "J_60": fmt_outward_interval(J_60, 10),
         "J_cube_face": fmt_outward_interval(J_cube_face, 8),
         "J_cube_diag": fmt_outward_interval(J_cube_diag, 5),
+        "shifted_sq_m": fmt_outward_interval(m_ss, 8),
+        "shifted_sq_J_rect": fmt_outward_interval(J_shifted_sq, 6),
+        "shifted_sq_bar_beta_eq": fmt_outward_interval(bb_ss_eq, 5),
+        "shifted_sq_bar_beta_flip": fmt_outward_interval(bb_ss_flip, 5),
+        "shifted_sq_delta_flip": fmt_outward_interval(bb_ss_flip - bb_ss_eq, 5),
         "structures": table_out,
     }
 
